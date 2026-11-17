@@ -64,5 +64,16 @@ router.get('/count-demotable', async (req, res) => {
     }
 });
 
+router.get('/inventory', async (req, res) => {
+    try {
+        // Sample application user while developing the inventory page.
+        const inventory = await appService.fetchInventoryFromDb('gio@example');
+        res.json({ data: inventory });
+    } catch (error) {
+        console.error('Failed to fetch inventory:', error);
+        res.status(500).json({ error: 'Unable to load inventory.' });
+    }
+});
+
 
 module.exports = router;

@@ -1,3 +1,47 @@
+// Load inventory from the backend and render object rows returned by Oracle.
+async function fetchAndDisplayInventory() {
+    const table = document.getElementById('inventoryTable');
+    const body = document.getElementById('inventoryBody');
+    const status = document.getElementById('inventoryStatus');
+    const refresh = document.getElementById('refreshInventory');
+
+    refresh.disabled = true;
+    table.setAttribute('aria-busy', 'true');
+    status.textContent = 'Loading inventory…';
+    body.replaceChildren();
+
+    try {
+        const response = await fetch('/inventory');
+        if (!response.ok) {
+            throw new Error('Inventory request failed.');
+        }
+        const payload = await response.json();
+        if (!Array.isArray(payload.data)) {
+            throw new Error('Invalid inventory response.');
+        }
+
+        const fields = ['batchID', 'ingredientName', 'remainingQuantity',
+            'baseUnit', 'locationName', 'bestBeforeDate'];
+        for (const batch of payload.data) {
+            const row = body.insertRow();
+            for (const field of fields) {
+                // textContent safely displays database values without interpreting HTML.
+                row.insertCell().textContent = batch[field] ?? '—';
+            }
+        }
+        status.textContent = payload.data.length === 0
+            ? 'No inventory batches found.'
+            : `${payload.data.length} inventory ${payload.data.length === 1 ? 'batch' : 'batches'} loaded.`;
+    } catch (error) {
+        body.replaceChildren();
+        status.textContent = 'Unable to load inventory. Please try Refresh inventory again.';
+        console.error('Failed to load inventory:', error);
+    } finally {
+        refresh.disabled = false;
+        table.setAttribute('aria-busy', 'false');
+    }
+}
+
 /*
  * These functions below are for various webpage functionalities. 
  * Each function serves to process data on the frontend:
@@ -159,6 +203,8 @@ async function countDemotable() {
 // Initializes the webpage functionalities.
 // Add or remove event listeners based on the desired functionalities.
 window.onload = function() {
+    fetchAndDisplayInventory();
+    document.getElementById('refreshInventory').addEventListener('click', fetchAndDisplayInventory);
     checkDbConnection();
     fetchTableData();
     document.getElementById("resetDemotable").addEventListener("click", resetDemotable);

@@ -24,6 +24,27 @@
 
     <br><hr><br> <!-- ========================================================================= -->
 
+    <section aria-labelledby="inventoryHeading">
+        <h2 id="inventoryHeading">Current inventory</h2>
+        <button id="refreshInventory" type="button">Refresh inventory</button>
+        <p id="inventoryStatus" role="status" aria-live="polite"></p>
+        <div style="overflow-x: auto;">
+            <table id="inventoryTable" border="1" aria-describedby="inventoryStatus">
+                <thead>
+                    <tr>
+                        <th scope="col">Batch ID</th>
+                        <th scope="col">Ingredient</th>
+                        <th scope="col">Remaining quantity</th>
+                        <th scope="col">Unit</th>
+                        <th scope="col">Storage location</th>
+                        <th scope="col">Best-before date</th>
+                    </tr>
+                </thead>
+                <tbody id="inventoryBody"></tbody>
+            </table>
+        </div>
+    </section>
+
     <!-- Show 'Demotable'. 
         Data will be fetched and inserted here dynamically using JavaScript. -->
     <h2>Show Demotable</h2>

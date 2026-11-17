@@ -76,6 +76,32 @@ async function testOracleConnection() {
     });
 }
 
+// Fetch inventory owned by the application user through their storage locations.
+async function fetchInventoryFromDb(email) {
+    if (typeof email !== 'string' || email.trim() === '') {
+        throw new Error('An application user email is required to fetch inventory.');
+    }
+
+    return await withOracleDB(async (connection) => {
+        const result = await connection.execute(
+            `SELECT b.batchID AS "batchID",
+                    i.ingredientName AS "ingredientName",
+                    b.remainingQuantity AS "remainingQuantity",
+                    i.baseUnit AS "baseUnit",
+                    s.locationName AS "locationName",
+                    TO_CHAR(b.bestBeforeDate, 'YYYY-MM-DD') AS "bestBeforeDate"
+             FROM IngredientBatch b
+             JOIN Ingredient i ON i.ingredientName = b.ingredientName
+             JOIN StorageLocation s ON s.storageID = b.storageID
+             WHERE s.email = :email
+             ORDER BY b.bestBeforeDate NULLS LAST, b.batchID`,
+            { email: email.trim() },
+            { outFormat: oracledb.OUT_FORMAT_OBJECT }
+        );
+        return result.rows;
+    });
+}
+
 async function fetchDemotableFromDb() {
     return await withOracleDB(async (connection) => {
         const result = await connection.execute('SELECT * FROM DEMOTABLE');
@@ -143,6 +169,7 @@ async function countDemotable() {
 }
 
 module.exports = {
+    fetchInventoryFromDb,
     testOracleConnection,
     fetchDemotableFromDb,
     initiateDemotable, 
