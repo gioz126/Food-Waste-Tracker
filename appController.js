@@ -76,4 +76,21 @@ router.get('/inventory', async (req, res) => {
 });
 
 
+// ----------------------------------------------------------
+// Waste & Analytics (Jefferson)
+
+async function sendReport(res, getData) {
+    try {
+        const rows = await getData();
+        res.json({ data: rows });
+    } catch (error) {
+        console.error('Failed to load waste report:', error);
+        res.status(500).json({ error: 'Unable to load the report. Please try again.' });
+    }
+}
+
+router.get('/waste/categories', async (req, res) => {
+    await sendReport(res, appService.wasteByCategory);
+});
+
 module.exports = router;

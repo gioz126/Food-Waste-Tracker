@@ -168,7 +168,33 @@ async function countDemotable() {
     });
 }
 
+// ----------------------------------------------------------
+// Waste & Analytics (Jefferson)
+
+async function getRows(sql, binds = {}) {
+    return await withOracleDB(async (connection) => {
+        const result = await connection.execute(sql, binds, { outFormat: oracledb.OUT_FORMAT_OBJECT });
+        return result.rows;
+    });
+}
+
+// Query 7: aggregation with GROUP BY
+async function wasteByCategory() {
+    return getRows(
+        `SELECT i.category AS "category",
+                i.baseUnit AS "unit",
+                COUNT(*) AS "times",
+                SUM(w.quantityDiscarded) AS "total"
+         FROM WasteEvent w
+         JOIN IngredientBatch b ON b.batchID = w.batchID
+         JOIN Ingredient i ON i.ingredientName = b.ingredientName
+         GROUP BY i.category, i.baseUnit
+         ORDER BY SUM(w.quantityDiscarded) DESC, i.category`
+    );
+}
+
 module.exports = {
+    wasteByCategory,
     fetchInventoryFromDb,
     testOracleConnection,
     fetchDemotableFromDb,

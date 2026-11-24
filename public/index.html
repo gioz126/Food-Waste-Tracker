@@ -44,7 +44,28 @@
             </table>
         </div>
     </section>
+    <br><hr><br> <!-- ========================================================================= -->
+    <!-- Waste & Analytics (Jefferson) -->
+    <section aria-labelledby="wasteHeading">
+        <h2 id="wasteHeading">Waste reports</h2>
 
+        <h3>Total waste by food category</h3>
+        <button id="categoryButton" type="button">Show totals</button>
+        <p id="categoryStatus" role="status"></p>
+        <table id="categoryTable" border="1" hidden>
+            <thead>
+                <tr>
+                    <th scope="col">Category</th>
+                    <th scope="col">Unit</th>
+                    <th scope="col">Times wasted</th>
+                    <th scope="col">Total quantity wasted</th>
+                </tr>
+            </thead>
+            <tbody></tbody>
+        </table>
+
+    </section>
+    <br><hr><br> <!-- ========================================================================= -->
     <!-- Show 'Demotable'. 
         Data will be fetched and inserted here dynamically using JavaScript. -->
     <h2>Show Demotable</h2>
