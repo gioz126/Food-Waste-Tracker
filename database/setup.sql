@@ -196,23 +196,23 @@ INSERT INTO StorageLocation VALUES
 -- 4. IngredientBatch
 INSERT INTO IngredientBatch VALUES
 (1, 1000, DATE '2026-11-01', DATE '2026-10-20',
- 1000, 650, 'Chicken Breast', 1);
+ 1000, 550, 'Chicken Breast', 1);
 
 INSERT INTO IngredientBatch VALUES
 (2, 2000, DATE '2027-04-01', DATE '2026-10-19',
- 2000, 1400, 'Rice', 2);
+ 2000, 1160, 'Rice', 2);
 
 INSERT INTO IngredientBatch VALUES
 (3, 500, DATE '2026-10-30', DATE '2026-10-21',
- 500, 380, 'Tomato', 3);
+ 500, 255, 'Tomato', 3);
 
 INSERT INTO IngredientBatch VALUES
 (4, 1200, DATE '2027-06-01', DATE '2026-10-18',
- 1200, 730, 'Pasta', 4);
+ 1200, 680, 'Pasta', 4);
 
 INSERT INTO IngredientBatch VALUES
 (5, 800, DATE '2026-10-29', DATE '2026-10-22',
- 800, 570, 'Milk', 5);
+ 800, 445, 'Milk', 5);
 
 -- 5. ColdStorage
 INSERT INTO ColdStorage VALUES (1, 4, 'Refrigeration');
@@ -255,6 +255,40 @@ INSERT INTO WasteEvent VALUES
 (4, 70, DATE '2026-10-24', 'Contaminated', 4);
 INSERT INTO WasteEvent VALUES
 (5, 30, DATE '2026-10-24', 'Spoiled', 5);
+INSERT INTO WasteEvent VALUES
+(6, 25, DATE '2026-10-25', 'Excess food', 1);
+INSERT INTO WasteEvent VALUES
+(7, 40, DATE '2026-11-02', 'Expired', 1);
+INSERT INTO WasteEvent VALUES
+(8, 35, DATE '2026-11-03', 'Expired', 1);
+INSERT INTO WasteEvent VALUES
+(9, 60, DATE '2026-10-26', 'Excess food', 2);
+INSERT INTO WasteEvent VALUES
+(10, 45, DATE '2026-10-29', 'Spoiled', 2);
+INSERT INTO WasteEvent VALUES
+(11, 80, DATE '2026-11-04', 'Excess food', 2);
+INSERT INTO WasteEvent VALUES
+(12, 30, DATE '2026-11-10', 'Contaminated', 2);
+INSERT INTO WasteEvent VALUES
+(13, 25, DATE '2026-11-15', 'Spoiled', 2);
+INSERT INTO WasteEvent VALUES
+(14, 15, DATE '2026-10-27', 'Spoiled', 3);
+INSERT INTO WasteEvent VALUES
+(15, 40, DATE '2026-10-31', 'Expired', 3);
+INSERT INTO WasteEvent VALUES
+(16, 35, DATE '2026-11-01', 'Expired', 3);
+INSERT INTO WasteEvent VALUES
+(17, 25, DATE '2026-11-02', 'Spoiled', 3);
+INSERT INTO WasteEvent VALUES
+(18, 10, DATE '2026-11-03', 'Damaged', 3);
+INSERT INTO WasteEvent VALUES
+(19, 50, DATE '2026-11-08', 'Spoiled', 4);
+INSERT INTO WasteEvent VALUES
+(20, 60, DATE '2026-10-30', 'Expired', 5);
+INSERT INTO WasteEvent VALUES
+(21, 45, DATE '2026-10-31', 'Expired', 5);
+INSERT INTO WasteEvent VALUES
+(22, 20, DATE '2026-11-01', 'Spoiled', 5);
 
 -- 8. Recipe
 INSERT INTO Recipe VALUES (101, 'Chicken Stir Fry', 2, 30);
