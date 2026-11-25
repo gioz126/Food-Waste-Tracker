@@ -93,4 +93,14 @@ router.get('/waste/categories', async (req, res) => {
     await sendReport(res, appService.wasteByCategory);
 });
 
+router.get('/waste/repeats', async (req, res) => {
+    const min = Number(req.query.min);
+
+    if (!Number.isInteger(min) || min < 1 || min > 1000) {
+        return res.status(400).json({ error: 'Please enter a whole number from 1 to 1000.' });
+    }
+
+    await sendReport(res, () => appService.repeatWaste(min));
+});
+
 module.exports = router;

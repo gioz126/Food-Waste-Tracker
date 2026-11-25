@@ -64,6 +64,24 @@
             <tbody></tbody>
         </table>
 
+        <h3>Ingredients thrown out often</h3>
+        <form id="repeatForm">
+            <label for="repeatMin">Thrown out at least this many times:</label>
+            <input id="repeatMin" type="number" min="1" max="1000" step="1" value="3" required>
+            <button type="submit">Show ingredients</button>
+        </form>
+        <p id="repeatStatus" role="status"></p>
+        <table id="repeatTable" border="1" hidden>
+            <thead>
+                <tr>
+                    <th scope="col">Ingredient</th>
+                    <th scope="col">Times wasted</th>
+                    <th scope="col">Last wasted on</th>
+                </tr>
+            </thead>
+            <tbody></tbody>
+        </table>
+
     </section>
     <br><hr><br> <!-- ========================================================================= -->
     <!-- Show 'Demotable'. 

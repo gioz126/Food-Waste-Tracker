@@ -241,6 +241,12 @@ document.getElementById('categoryButton').addEventListener('click', () => {
     showReport('category', '/waste/categories', ['category', 'unit', 'times', 'total']);
 });
 
+document.getElementById('repeatForm').addEventListener('submit', (event) => {
+    event.preventDefault();
+    const min = document.getElementById('repeatMin').value;
+    showReport('repeat', '/waste/repeats?min=' + encodeURIComponent(min), ['name', 'times', 'lastDate']);
+});
+
 // ---------------------------------------------------------------
 // Initializes the webpage functionalities.
 // Add or remove event listeners based on the desired functionalities.

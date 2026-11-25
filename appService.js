@@ -193,8 +193,24 @@ async function wasteByCategory() {
     );
 }
 
+// Query 8: aggregation with HAVING
+async function repeatWaste(min) {
+    return getRows(
+        `SELECT b.ingredientName AS "name",
+                COUNT(*) AS "times",
+                TO_CHAR(MAX(w.discardedDate), 'YYYY-MM-DD') AS "lastDate"
+         FROM WasteEvent w
+         JOIN IngredientBatch b ON b.batchID = w.batchID
+         GROUP BY b.ingredientName
+         HAVING COUNT(*) >= :minTimes
+         ORDER BY COUNT(*) DESC, b.ingredientName`,
+        { minTimes: min }
+    );
+}
+
 module.exports = {
     wasteByCategory,
+    repeatWaste,
     fetchInventoryFromDb,
     testOracleConnection,
     fetchDemotableFromDb,
