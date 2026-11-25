@@ -208,9 +208,26 @@ async function repeatWaste(min) {
     );
 }
 
+// Query 9: nested aggregation with GROUP BY
+async function commonReasons() {
+    return getRows(
+        `SELECT reason AS "reason",
+                COUNT(*) AS "times"
+         FROM WasteEvent
+         WHERE reason IS NOT NULL
+         GROUP BY reason
+         HAVING COUNT(*) > (SELECT AVG(COUNT(*))
+                            FROM WasteEvent
+                            WHERE reason IS NOT NULL
+                            GROUP BY reason)
+         ORDER BY COUNT(*) DESC, reason`
+    );
+}
+
 module.exports = {
     wasteByCategory,
     repeatWaste,
+    commonReasons,
     fetchInventoryFromDb,
     testOracleConnection,
     fetchDemotableFromDb,

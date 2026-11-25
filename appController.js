@@ -103,4 +103,9 @@ router.get('/waste/repeats', async (req, res) => {
     await sendReport(res, () => appService.repeatWaste(min));
 });
 
+router.get('/waste/reasons', async (req, res) => {
+    await sendReport(res, appService.commonReasons);
+});
+
+
 module.exports = router;

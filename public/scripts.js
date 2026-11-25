@@ -247,6 +247,11 @@ document.getElementById('repeatForm').addEventListener('submit', (event) => {
     showReport('repeat', '/waste/repeats?min=' + encodeURIComponent(min), ['name', 'times', 'lastDate']);
 });
 
+document.getElementById('reasonButton').addEventListener('click', () => {
+    showReport('reason', '/waste/reasons', ['reason', 'times']);
+});
+
+
 // ---------------------------------------------------------------
 // Initializes the webpage functionalities.
 // Add or remove event listeners based on the desired functionalities.
