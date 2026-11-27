@@ -92,6 +92,7 @@ const FILTER_FIELDS = {
 const TEXT_OPERATORS = ['=', '<>'];
 const RANGE_OPERATORS = ['=', '!=', '<', '<=', '>', '>='];
 
+// Query 4: selection
 async function filterInventoryFromDb(email, conditions = []) {
     if (typeof email !== 'string' || email.trim() === '') {
         throw new Error('An application user email is required to fetch inventory.');
@@ -219,6 +220,7 @@ async function fetchStorageLocations(email) {
                    WHERE email = :email ORDER BY locationName, storageID`, { email });
 }
 
+// Query 1: insert
 async function insertIngredientBatch(email, input = {}) {
     const { batchID, storageID, quantityAdded, ingredientName, bestBeforeDate = null } = input || {};
     if (!Number.isSafeInteger(batchID) || batchID <= 0 ||
@@ -257,6 +259,7 @@ async function insertIngredientBatch(email, input = {}) {
     });
 }
 
+// Query 2: update
 async function updateIngredientBatch(email, batchID, changes) {
     if (typeof email !== 'string' || !email.trim()) {
         throw new Error('An application user email is required to update inventory.');
@@ -421,7 +424,7 @@ async function fetchIngredientsFromDb() {
     });
 }
 
-// Query: JOIN recipes by ingredient
+// Query 6: join
 async function fetchRecipesByIngredientFromDb(ingredientName) {
     return withOracleDB(async (connection) => {
         const result = await connection.execute(
@@ -438,7 +441,7 @@ async function fetchRecipesByIngredientFromDb(ingredientName) {
     });
 }
 
-// Query: PROJECTION selected table columns
+// table and column choices for query 5
 async function fetchProjectionSchema() {
     return getRows(`SELECT t.table_name AS "tableName", c.column_name AS "columnName",
                           c.data_type AS "dataType"
@@ -446,6 +449,7 @@ async function fetchProjectionSchema() {
                    ORDER BY t.table_name, c.column_id`);
 }
 
+// Query 5: projection
 async function fetchProjectionFromDb(table, columns, email) {
     const attributes = (await fetchProjectionSchema()).filter(column => column.tableName === table);
     if (!attributes.length || !Array.isArray(columns) || !columns.length ||
@@ -486,7 +490,7 @@ async function fetchProjectionFromDb(table, columns, email) {
     });
 }
 
-// Query: DIVISION current user's sessions with all selected recipes
+// Query 10: division
 async function fetchSessionsWithSelectedRecipes(recipeIDs, email) {
     const binds = { email, recipeCount: recipeIDs.length };
     const placeholders = recipeIDs.map((id, index) => {
@@ -506,7 +510,7 @@ async function fetchSessionsWithSelectedRecipes(recipeIDs, email) {
     );
 }
 
-// Query: DELETE recipe
+// Query 3: delete (with cascade)
 async function deleteRecipeFromDb(recipeID) {
     return withOracleDB(async (connection) => {
         const result = await connection.execute(
