@@ -188,17 +188,17 @@
     </section>
 
     <section aria-labelledby="cookingSessionsHeading">
-        <h2 id="cookingSessionsHeading">Cooking sessions</h2>
-        <h3>Users who have cooked all selected recipes</h3>
-        <p>Select recipes, then find users who have prepared every one of them.</p>
+        <h2 id="cookingSessionsHeading">My cooking sessions</h2>
+        <h3>Sessions with all selected recipes</h3>
+        <p>Select recipes to find your cooking sessions that include every one of them.</p>
         <div id="divisionRecipes">Loading recipe choices…</div>
-        <button id="selectedRecipesUsersButton" type="button">Find users</button>
-        <p id="selectedRecipesUsersStatus" role="status" aria-live="polite"></p>
-        <table id="selectedRecipesUsersTable" border="1" hidden>
+        <button id="divisionSessionsButton" type="button">Find sessions</button>
+        <p id="divisionSessionsStatus" role="status" aria-live="polite"></p>
+        <table id="divisionSessionsTable" border="1" hidden>
             <thead>
                 <tr>
-                    <th scope="col">User email</th>
-                    <th scope="col">Display name</th>
+                    <th scope="col">Session ID</th>
+                    <th scope="col">Cooked at</th>
                 </tr>
             </thead>
             <tbody></tbody>
@@ -212,9 +212,6 @@
             <input id="sessionCookedAt" type="text" placeholder="YYYY-MM-DD HH:mm"
                    pattern="[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}" maxlength="16"
                    title="Use YYYY-MM-DD HH:mm in 24-hour time, for example 2026-11-26 18:30." required>
-            <br>
-            <label for="sessionEmail">Existing user email</label>
-            <input id="sessionEmail" type="text" maxlength="254" required>
             <br>
             <label for="sessionNotes">Notes (optional)</label>
             <textarea id="sessionNotes" maxlength="4000"></textarea>
@@ -231,7 +228,6 @@
                     <tr>
                         <th scope="col">Session ID</th>
                         <th scope="col">Cooked at</th>
-                        <th scope="col">User email</th>
                         <th scope="col">Notes</th>
                         <th scope="col">Prepared recipes</th>
                     </tr>

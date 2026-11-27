@@ -2,7 +2,7 @@ const express = require('express');
 const appService = require('./appService');
 
 const router = express.Router();
-const inventoryUserEmail = 'gio@example';
+const currentUserEmail = 'gio@example';
 
 // ----------------------------------------------------------
 // API endpoints
@@ -92,7 +92,7 @@ router.get('/ingredients', async (req, res) => {
 
 router.get('/storage-locations', async (req, res) => {
     try {
-        res.json({ data: await appService.fetchStorageLocations(inventoryUserEmail) });
+        res.json({ data: await appService.fetchStorageLocations(currentUserEmail) });
     } catch (error) {
         sendInventoryError(res, error);
     }
@@ -100,7 +100,7 @@ router.get('/storage-locations', async (req, res) => {
 
 router.post('/inventory', async (req, res) => {
     try {
-        const batch = await appService.insertIngredientBatch(inventoryUserEmail, req.body);
+        const batch = await appService.insertIngredientBatch(currentUserEmail, req.body);
         res.status(201).json({ success: true, message: 'Batch added successfully.', data: batch });
     } catch (error) {
         sendInventoryError(res, error);
@@ -114,7 +114,7 @@ router.patch('/inventory/:batchID', async (req, res) => {
         return res.status(400).json({ error: 'Batch ID must be a positive whole number.' });
     }
     try {
-        const batch = await appService.updateIngredientBatch(inventoryUserEmail, batchID, req.body);
+        const batch = await appService.updateIngredientBatch(currentUserEmail, batchID, req.body);
         res.json({ success: true, message: 'Batch updated successfully.', data: batch });
     } catch (error) {
         sendInventoryError(res, error);
@@ -229,18 +229,18 @@ router.get('/recipes/:recipeID/tools', async (req, res) => {
     }
 });
 
-router.get('/users/cooked-selected-recipes', async (req, res) => {
+router.get('/cooking-sessions/with-selected-recipes', async (req, res) => {
     const ids = typeof req.query.recipeIDs === 'string' ? req.query.recipeIDs.split(',') : [];
     if (ids.length === 0 || ids.length > 1000 || ids.some(id => !/^-?\d+$/.test(id) || !Number.isSafeInteger(Number(id)))) {
         return res.status(400).json({ error: 'Select at least one recipe (up to 1000).' });
     }
     const recipeIDs = [...new Set(ids.map(Number))];
-    await sendReport(res, () => appService.fetchUsersWhoCookedSelectedRecipes(recipeIDs));
+    await sendReport(res, () => appService.fetchSessionsWithSelectedRecipes(recipeIDs, currentUserEmail));
 });
 
 router.get('/cooking-sessions', async (req, res) => {
     try {
-        const sessions = await appService.fetchCookingSessionsFromDb();
+        const sessions = await appService.fetchCookingSessionsFromDb(currentUserEmail);
         res.json({ data: sessions });
     } catch (error) {
         console.error('Failed to fetch cooking sessions:', error);
@@ -249,7 +249,7 @@ router.get('/cooking-sessions', async (req, res) => {
 });
 
 router.post('/cooking-sessions', async (req, res) => {
-    const { sessionID, cookedAt, email, notes = '' } = req.body || {};
+    const { sessionID, cookedAt, notes = '' } = req.body || {};
     if (!Number.isSafeInteger(sessionID) || sessionID < 1) {
         return res.status(400).json({ error: 'Session ID must be a positive whole number.' });
     }
@@ -260,22 +260,19 @@ router.post('/cooking-sessions', async (req, res) => {
         date.toISOString().slice(0, 16) !== cookedAt) {
         return res.status(400).json({ error: 'Please enter a valid cooking date and time.' });
     }
-    if (typeof email !== 'string' || email.trim() === '' || email.trim().length > 254) {
-        return res.status(400).json({ error: 'Please enter an existing user email (up to 254 characters).' });
-    }
     if (typeof notes !== 'string' || notes.length > 4000) {
         return res.status(400).json({ error: 'Notes must be text up to 4000 characters.' });
     }
 
     try {
-        await appService.createCookingSession(sessionID, cookedAt, email.trim(), notes);
+        await appService.createCookingSession(sessionID, cookedAt, currentUserEmail, notes);
         res.status(201).json({ success: true });
     } catch (error) {
         if (error.errorNum === 1) {
             return res.status(409).json({ error: 'That session ID already exists. Please choose another.' });
         }
         if (error.errorNum === 2291) {
-            return res.status(400).json({ error: 'That user email does not exist.' });
+            return res.status(400).json({ error: 'The current user does not exist.' });
         }
         console.error('Failed to create cooking session:', error);
         res.status(500).json({ error: 'Unable to save cooking session. Please try again.' });
@@ -288,7 +285,7 @@ router.get('/cooking-sessions/:sessionID/recipes', async (req, res) => {
         return res.status(400).json({ error: 'Session ID must be an integer.' });
     }
     try {
-        const recipes = await appService.fetchSessionRecipesFromDb(sessionID);
+        const recipes = await appService.fetchSessionRecipesFromDb(sessionID, currentUserEmail);
         res.json({ data: recipes });
     } catch (error) {
         console.error('Failed to fetch session recipes:', error);
@@ -306,7 +303,10 @@ router.post('/cooking-sessions/:sessionID/recipes', async (req, res) => {
         return res.status(400).json({ error: 'Servings must be a positive whole number.' });
     }
     try {
-        await appService.addSessionRecipe(sessionID, recipeID, servingsPrepared);
+        const added = await appService.addSessionRecipe(sessionID, recipeID, servingsPrepared, currentUserEmail);
+        if (!added) {
+            return res.status(404).json({ error: 'Cooking session not found for the current user.' });
+        }
         res.status(201).json({ success: true });
     } catch (error) {
         if (error.errorNum === 1) {
@@ -323,7 +323,7 @@ router.post('/cooking-sessions/:sessionID/recipes', async (req, res) => {
 router.get('/inventory', async (req, res) => {
     try {
         // Sample application user while developing the inventory page.
-        const inventory = await appService.fetchInventoryFromDb(inventoryUserEmail);
+        const inventory = await appService.fetchInventoryFromDb(currentUserEmail);
         res.json({ data: inventory });
     } catch (error) {
         console.error('Failed to fetch inventory:', error);
@@ -334,7 +334,7 @@ router.get('/inventory', async (req, res) => {
 router.post('/inventory/filter', async (req, res) => {
     try {
         const conditions = req.body && req.body.conditions;
-        const inventory = await appService.filterInventoryFromDb(inventoryUserEmail, conditions);
+        const inventory = await appService.filterInventoryFromDb(currentUserEmail, conditions);
         res.json({ data: inventory });
     } catch (error) {
         sendInventoryError(res, error);

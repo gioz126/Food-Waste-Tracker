@@ -782,7 +782,7 @@ async function fetchAndDisplayCookingSessions() {
 
         for (const session of payload.data) {
             const row = body.insertRow();
-            for (const field of ['sessionID', 'cookedAt', 'email', 'notes']) {
+            for (const field of ['sessionID', 'cookedAt', 'notes']) {
                 row.insertCell().textContent = session[field] ?? '—';
             }
             const button = document.createElement('button');
@@ -820,7 +820,6 @@ async function submitCookingSession(event) {
             body: JSON.stringify({
                 sessionID: Number(document.getElementById('sessionId').value),
                 cookedAt: document.getElementById('sessionCookedAt').value.replace(' ', 'T'),
-                email: document.getElementById('sessionEmail').value.trim(),
                 notes: document.getElementById('sessionNotes').value
             })
         });
@@ -1139,14 +1138,14 @@ window.onload = function() {
     loadBatchOptions();
     document.getElementById('addBatchForm').addEventListener('submit', addBatch);
     document.getElementById('reloadBatchOptions').addEventListener('click', loadBatchOptions);
-    document.getElementById('selectedRecipesUsersButton').addEventListener('click', () => {
+    document.getElementById('divisionSessionsButton').addEventListener('click', () => {
         const ids = Array.from(document.querySelectorAll('input[name="divisionRecipe"]:checked'), input => input.value);
         if (ids.length === 0) {
-            document.getElementById('selectedRecipesUsersTable').hidden = true;
-            document.getElementById('selectedRecipesUsersStatus').textContent = 'Select at least one recipe.';
+            document.getElementById('divisionSessionsTable').hidden = true;
+            document.getElementById('divisionSessionsStatus').textContent = 'Select at least one recipe.';
             return;
         }
-        return showReport('selectedRecipesUsers', '/users/cooked-selected-recipes?recipeIDs=' + encodeURIComponent(ids.join(',')), ['email', 'displayName']);
+        return showReport('divisionSessions', '/cooking-sessions/with-selected-recipes?recipeIDs=' + encodeURIComponent(ids.join(',')), ['sessionID', 'cookedAt']);
     });
     document.querySelectorAll('input[name="recipeColumn"]').forEach(input => input.addEventListener('change', fetchAndDisplayRecipes));
     document.getElementById('recipeIngredient').addEventListener('change', fetchAndDisplayRecipes);
