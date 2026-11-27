@@ -80,6 +80,11 @@ async function fetchAndDisplayRecipes() {
             stepsButton.textContent = 'View steps';
             stepsButton.addEventListener('click', () => fetchAndDisplayRecipeSteps(recipe));
             row.insertCell().appendChild(stepsButton);
+            const toolsButton = document.createElement('button');
+            toolsButton.type = 'button';
+            toolsButton.textContent = 'View tools';
+            toolsButton.addEventListener('click', () => fetchAndDisplayRecipeTools(recipe));
+            row.insertCell().appendChild(toolsButton);
         }
         status.textContent = payload.data.length === 0
             ? 'No recipes found.'
@@ -181,6 +186,52 @@ async function fetchAndDisplayRecipeSteps(recipe) {
         console.error('Failed to load recipe steps:', error);
     } finally {
         if (request === recipeStepsRequest) {
+            table.setAttribute('aria-busy', 'false');
+        }
+    }
+}
+
+let recipeToolsRequest = 0;
+
+async function fetchAndDisplayRecipeTools(recipe) {
+    const request = ++recipeToolsRequest;
+    const table = document.getElementById('recipeToolsTable');
+    const body = document.getElementById('recipeToolsBody');
+    const status = document.getElementById('recipeToolsStatus');
+    const heading = document.getElementById('recipeToolsHeading');
+
+    heading.textContent = `Tools for ${recipe.title ?? recipe.recipeID}`;
+    body.replaceChildren();
+    table.setAttribute('aria-busy', 'true');
+    status.textContent = 'Loading tools…';
+
+    try {
+        const response = await fetch(`/recipes/${encodeURIComponent(recipe.recipeID)}/tools`);
+        if (!response.ok) {
+            throw new Error('Recipe tools request failed.');
+        }
+        const payload = await response.json();
+        if (!Array.isArray(payload.data)) {
+            throw new Error('Invalid recipe tools response.');
+        }
+        if (request !== recipeToolsRequest) return;
+
+        for (const tool of payload.data) {
+            const row = body.insertRow();
+            for (const field of ['toolID', 'toolName', 'description']) {
+                row.insertCell().textContent = tool[field] ?? '—';
+            }
+        }
+        status.textContent = payload.data.length === 0
+            ? 'No tools recorded for this recipe.'
+            : `${payload.data.length} ${payload.data.length === 1 ? 'tool' : 'tools'} loaded.`;
+    } catch (error) {
+        if (request !== recipeToolsRequest) return;
+        body.replaceChildren();
+        status.textContent = 'Unable to load tools. Please click View tools to try again.';
+        console.error('Failed to load recipe tools:', error);
+    } finally {
+        if (request === recipeToolsRequest) {
             table.setAttribute('aria-busy', 'false');
         }
     }

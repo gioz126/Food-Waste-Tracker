@@ -153,6 +153,22 @@ async function fetchRecipeStepsFromDb(recipeID) {
     });
 }
 
+async function fetchRecipeToolsFromDb(recipeID) {
+    return withOracleDB(async (connection) => {
+        const result = await connection.execute(
+            `SELECT t.toolID AS "toolID", t.toolName AS "toolName",
+                    t.description AS "description"
+             FROM Uses u
+             JOIN CookingTool t ON t.toolID = u.toolID
+             WHERE u.recipeID = :recipeID
+             ORDER BY t.toolName, t.toolID`,
+            { recipeID },
+            { outFormat: oracledb.OUT_FORMAT_OBJECT }
+        );
+        return result.rows;
+    });
+}
+
 async function fetchDemotableFromDb() {
     return await withOracleDB(async (connection) => {
         const result = await connection.execute('SELECT * FROM DEMOTABLE');
@@ -224,6 +240,7 @@ module.exports = {
     fetchRecipesFromDb,
     fetchRecipeIngredientsFromDb,
     fetchRecipeStepsFromDb,
+    fetchRecipeToolsFromDb,
     testOracleConnection,
     fetchDemotableFromDb,
     initiateDemotable, 

@@ -59,6 +59,7 @@
                         <th scope="col">Preparation time (minutes)</th>
                         <th scope="col">Ingredients</th>
                         <th scope="col">Steps</th>
+                        <th scope="col">Tools</th>
                     </tr>
                 </thead>
                 <tbody id="recipesBody"></tbody>
@@ -92,6 +93,21 @@
                     </tr>
                 </thead>
                 <tbody id="recipeStepsBody"></tbody>
+            </table>
+        </div>
+        <h3 id="recipeToolsHeading">Recipe tools</h3>
+        <p id="recipeToolsStatus" role="status" aria-live="polite">Select View tools for a recipe.</p>
+        <div style="overflow-x: auto;">
+            <table id="recipeToolsTable" border="1" aria-labelledby="recipeToolsHeading"
+                   aria-describedby="recipeToolsStatus">
+                <thead>
+                    <tr>
+                        <th scope="col">Tool ID</th>
+                        <th scope="col">Tool name</th>
+                        <th scope="col">Description</th>
+                    </tr>
+                </thead>
+                <tbody id="recipeToolsBody"></tbody>
             </table>
         </div>
     </section>

@@ -104,6 +104,21 @@ router.get('/recipes/:recipeID/steps', async (req, res) => {
     }
 });
 
+router.get('/recipes/:recipeID/tools', async (req, res) => {
+    const recipeID = Number(req.params.recipeID);
+    if (!Number.isSafeInteger(recipeID)) {
+        return res.status(400).json({ error: 'Recipe ID must be an integer.' });
+    }
+
+    try {
+        const tools = await appService.fetchRecipeToolsFromDb(recipeID);
+        res.json({ data: tools });
+    } catch (error) {
+        console.error('Failed to fetch recipe tools:', error);
+        res.status(500).json({ error: 'Unable to load recipe tools.' });
+    }
+});
+
 router.get('/inventory', async (req, res) => {
     try {
         // Sample application user while developing the inventory page.
