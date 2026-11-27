@@ -113,13 +113,6 @@
             <option value="">All recipes</option>
         </select>
         <p id="ingredientOptionsStatus" role="status"></p>
-        <fieldset id="recipeColumns" disabled>
-            <legend>Columns to display</legend>
-            <label><input type="checkbox" name="recipeColumn" value="recipeID" checked> Recipe ID</label>
-            <label><input type="checkbox" name="recipeColumn" value="title" checked> Title</label>
-            <label><input type="checkbox" name="recipeColumn" value="baseServings" checked> Base servings</label>
-            <label><input type="checkbox" name="recipeColumn" value="preparationMinutes" checked> Preparation time</label>
-        </fieldset>
         <button id="refreshRecipes" type="button">Refresh recipes</button>
         <p id="recipesStatus" role="status" aria-live="polite"></p>
         <p id="recipeDeleteStatus" role="status" aria-live="polite"></p>
@@ -183,6 +176,26 @@
                     </tr>
                 </thead>
                 <tbody id="recipeToolsBody"></tbody>
+            </table>
+        </div>
+    </section>
+
+    <section aria-labelledby="projectionHeading">
+        <h2 id="projectionHeading">Choose data to view</h2>
+        <p>Choose a table and columns. Personal records are limited to the current user.</p>
+        <button id="refreshProjectionTables" type="button">Refresh tables</button>
+        <fieldset id="projectionFields" disabled>
+            <legend>Columns to display</legend>
+            <label for="projectionSource">Table</label>
+            <select id="projectionSource"></select>
+            <div id="projectionColumns"></div>
+            <button id="showProjection" type="button">Show selected columns</button>
+        </fieldset>
+        <p id="projectionStatus" role="status" aria-live="polite"></p>
+        <div style="overflow-x: auto;">
+            <table id="projectionTable" border="1" aria-describedby="projectionStatus" hidden>
+                <thead><tr id="projectionHead"></tr></thead>
+                <tbody id="projectionBody"></tbody>
             </table>
         </div>
     </section>
