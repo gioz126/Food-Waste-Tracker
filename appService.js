@@ -438,16 +438,49 @@ async function fetchRecipesByIngredientFromDb(ingredientName) {
     });
 }
 
-// Query: PROJECTION recipe columns
-async function fetchRecipeProjectionFromDb(columns, ingredientName) {
+// Query: PROJECTION selected table columns
+async function fetchProjectionSchema() {
+    return getRows(`SELECT t.table_name AS "tableName", c.column_name AS "columnName",
+                          c.data_type AS "dataType"
+                   FROM user_tables t JOIN user_tab_columns c ON c.table_name = t.table_name
+                   ORDER BY t.table_name, c.column_id`);
+}
+
+async function fetchProjectionFromDb(table, columns, email) {
+    const attributes = (await fetchProjectionSchema()).filter(column => column.tableName === table);
+    if (!attributes.length || !Array.isArray(columns) || !columns.length ||
+        new Set(columns).size !== columns.length ||
+        !columns.every(name => attributes.some(column => column.columnName === name))) {
+        const error = new Error('Choose a valid table and at least one of its columns.');
+        error.status = 400;
+        throw error;
+    }
+
+    const quote = name => '"' + name.replace(/"/g, '""') + '"';
+    const storageOwner = 't."STORAGEID" IN (SELECT storageID FROM StorageLocation WHERE email = :email)';
+    const batchOwner = `t."BATCHID" IN (SELECT b.batchID FROM IngredientBatch b
+                        JOIN StorageLocation s ON s.storageID = b.storageID WHERE s.email = :email)`;
+    const sessionOwner = 't."SESSIONID" IN (SELECT sessionID FROM CookingSession WHERE email = :email)';
+    const scopes = {
+        INGREDIENTBATCH: storageOwner, COLDSTORAGE: storageOwner, AMBIENTSTORAGE: storageOwner,
+        WASTEEVENT: batchOwner, PREPARES: sessionOwner, CONSUMES: `${batchOwner} AND ${sessionOwner}`
+    };
+    const emailColumn = attributes.find(column => column.columnName.toUpperCase() === 'EMAIL');
+    const scope = emailColumn ? `t.${quote(emailColumn.columnName)} = :email`
+        : Object.hasOwn(scopes, table) ? scopes[table] : '';
+    const selected = columns.map(name => attributes.find(column => column.columnName === name));
+    const fields = selected.map(({ columnName, dataType }) => {
+        const field = `t.${quote(columnName)}`;
+        return /^(DATE|TIMESTAMP)/.test(dataType)
+            ? `TO_CHAR(${field}, 'YYYY-MM-DD HH24:MI:SS') AS ${quote(columnName)}` : field;
+    });
+    const fetchInfo = Object.fromEntries(selected.filter(column => ['CLOB', 'NCLOB'].includes(column.dataType))
+        .map(column => [column.columnName, { type: oracledb.STRING }]));
     return withOracleDB(async (connection) => {
         const result = await connection.execute(
-            `SELECT ${columns.map(column => `r.${column} AS "${column}"`).join(', ')}
-             FROM Recipe r
-             ${ingredientName ? 'JOIN Requires q ON q.recipeID = r.recipeID WHERE q.ingredientName = :ingredientName' : ''}
-             ORDER BY r.recipeID`,
-            ingredientName ? { ingredientName } : {},
-            { outFormat: oracledb.OUT_FORMAT_OBJECT }
+            `SELECT ${fields.join(', ')} FROM ${quote(table)} t${scope ? ` WHERE ${scope}` : ''}`,
+            scope ? { email } : {},
+            { outFormat: oracledb.OUT_FORMAT_OBJECT, fetchInfo }
         );
         return result.rows;
     });
@@ -735,7 +768,8 @@ module.exports = {
     fetchRecipesFromDb,
     fetchIngredientsFromDb,
     fetchRecipesByIngredientFromDb,
-    fetchRecipeProjectionFromDb,
+    fetchProjectionSchema,
+    fetchProjectionFromDb,
     fetchSessionsWithSelectedRecipes,
     deleteRecipeFromDb,
     fetchRecipeIngredientsFromDb,

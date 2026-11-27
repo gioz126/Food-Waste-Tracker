@@ -451,8 +451,7 @@ let recipesRequest = 0;
 async function fetchAndDisplayRecipes() {
     const request = ++recipesRequest;
     const ingredient = document.getElementById('recipeIngredient').value;
-    const fields = Array.from(document.querySelectorAll('input[name="recipeColumn"]:checked'), input => input.value);
-    const projected = fields.length !== 4;
+    const fields = ['recipeID', 'title', 'baseServings', 'preparationMinutes'];
     const table = document.getElementById('recipesTable');
     const body = document.getElementById('recipesBody');
     const status = document.getElementById('recipesStatus');
@@ -462,18 +461,9 @@ async function fetchAndDisplayRecipes() {
     table.setAttribute('aria-busy', 'true');
     status.textContent = 'Loading recipes…';
     body.replaceChildren();
-    table.querySelectorAll('th[data-column]').forEach(th => { th.hidden = !fields.includes(th.dataset.column); });
-    table.querySelectorAll('.recipeAction').forEach(th => { th.hidden = projected; });
 
     try {
-        if (fields.length === 0) {
-            status.textContent = 'Select at least one recipe column.';
-            return;
-        }
-        let url = ingredient ? `/recipes/by-ingredient?ingredient=${encodeURIComponent(ingredient)}` : '/recipes';
-        if (projected) {
-            url = `/recipes/projection?columns=${fields.join(',')}` + (ingredient ? `&ingredient=${encodeURIComponent(ingredient)}` : '');
-        }
+        const url = ingredient ? `/recipes/by-ingredient?ingredient=${encodeURIComponent(ingredient)}` : '/recipes';
         const response = await fetch(url);
         if (!response.ok) {
             throw new Error('Recipes request failed.');
@@ -484,7 +474,7 @@ async function fetchAndDisplayRecipes() {
         }
 
         if (request !== recipesRequest) return;
-        if (!ingredient && !projected) {
+        if (!ingredient) {
             const recipeSelect = document.getElementById('preparedRecipeId');
             const divisionRecipes = document.getElementById('divisionRecipes');
             const selectedIDs = Array.from(divisionRecipes.querySelectorAll('input:checked'), input => input.value);
@@ -517,7 +507,6 @@ async function fetchAndDisplayRecipes() {
             for (const field of fields) {
                 row.insertCell().textContent = recipe[field] ?? '—';
             }
-            if (projected) continue;
             const button = document.createElement('button');
             button.type = 'button';
             button.textContent = 'View ingredients';
@@ -542,7 +531,6 @@ async function fetchAndDisplayRecipes() {
         status.textContent = payload.data.length === 0
             ? 'No recipes found.'
             : `${payload.data.length} ${payload.data.length === 1 ? 'recipe' : 'recipes'} loaded.`;
-        if (projected) status.textContent += ' Select all columns to use recipe actions.';
     } catch (error) {
         if (request !== recipesRequest) return;
         body.replaceChildren();
@@ -550,11 +538,84 @@ async function fetchAndDisplayRecipes() {
         console.error('Failed to load recipes:', error);
     } finally {
         if (request === recipesRequest) {
-            document.getElementById('recipeColumns').disabled = false;
             refresh.disabled = false;
             table.setAttribute('aria-busy', 'false');
         }
     }
+}
+
+let projectionSchema = [];
+
+function updateProjectionColumns() {
+    const columns = document.getElementById('projectionColumns');
+    const table = document.getElementById('projectionSource').value;
+    columns.replaceChildren();
+    for (const column of projectionSchema.filter(column => column.tableName === table)) {
+        const checkbox = document.createElement('input');
+        checkbox.type = 'checkbox';
+        checkbox.name = 'projectionColumn';
+        checkbox.value = column.columnName;
+        checkbox.checked = true;
+        const label = document.createElement('label');
+        label.append(checkbox, ` ${column.columnName} `);
+        columns.appendChild(label);
+    }
+    document.getElementById('projectionTable').hidden = true;
+    document.getElementById('projectionStatus').textContent = '';
+}
+
+async function loadProjectionTables() {
+    const select = document.getElementById('projectionSource');
+    const fields = document.getElementById('projectionFields');
+    const refresh = document.getElementById('refreshProjectionTables');
+    const status = document.getElementById('projectionStatus');
+    fields.disabled = true;
+    refresh.disabled = true;
+    document.getElementById('projectionTable').hidden = true;
+    status.textContent = 'Loading tables and columns…';
+    try {
+        const response = await fetch('/projection/schema');
+        if (!response.ok) throw new Error('Unable to load tables and columns.');
+        projectionSchema = (await response.json()).data;
+        const previous = select.value;
+        const tables = [...new Set(projectionSchema.map(column => column.tableName))];
+        select.replaceChildren(...tables.map(table => new Option(table, table)));
+        select.value = tables.includes(previous) ? previous : tables.includes('RECIPE') ? 'RECIPE' : tables[0] || '';
+        updateProjectionColumns();
+        fields.disabled = select.options.length === 0;
+        if (fields.disabled) status.textContent = 'No tables available.';
+    } catch (error) {
+        status.textContent = 'Unable to load tables and columns. Click Refresh tables to try again.';
+    } finally {
+        refresh.disabled = false;
+    }
+}
+
+async function fetchAndDisplayProjection() {
+    const table = document.getElementById('projectionSource').value;
+    const columns = Array.from(document.querySelectorAll('input[name="projectionColumn"]:checked'), input => input.value);
+    const fields = document.getElementById('projectionFields');
+    const refresh = document.getElementById('refreshProjectionTables');
+    const head = document.getElementById('projectionHead');
+    if (!columns.length) {
+        document.getElementById('projectionTable').hidden = true;
+        document.getElementById('projectionStatus').textContent = 'Select at least one column.';
+        return;
+    }
+    head.replaceChildren();
+    for (const column of columns) {
+        const th = document.createElement('th');
+        th.scope = 'col';
+        th.textContent = column;
+        head.appendChild(th);
+    }
+    fields.disabled = true;
+    refresh.disabled = true;
+    await showReport('projection', '/projection', columns, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ table, columns })
+    });
+    fields.disabled = false;
+    refresh.disabled = false;
 }
 
 async function loadRecipeIngredientOptions() {
@@ -963,7 +1024,7 @@ async function checkDbConnection() {
 // ---------------------------------------------------------------
 // Waste & Analytics (Jefferson)
 
-async function showReport(name, url, fields) {
+async function showReport(name, url, fields, options) {
     const table = document.getElementById(name + 'Table');
     const body = table.querySelector('tbody');
     const status = document.getElementById(name + 'Status');
@@ -972,7 +1033,7 @@ async function showReport(name, url, fields) {
     table.hidden = true;
 
     try {
-        const response = await fetch(url);
+        const response = await fetch(url, options);
         const result = await response.json();
 
         if (!response.ok) {
@@ -1029,7 +1090,14 @@ window.onload = function() {
         }
         return showReport('divisionSessions', '/cooking-sessions/with-selected-recipes?recipeIDs=' + encodeURIComponent(ids.join(',')), ['sessionID', 'cookedAt']);
     });
-    document.querySelectorAll('input[name="recipeColumn"]').forEach(input => input.addEventListener('change', fetchAndDisplayRecipes));
+    loadProjectionTables();
+    document.getElementById('projectionSource').addEventListener('change', updateProjectionColumns);
+    document.getElementById('refreshProjectionTables').addEventListener('click', loadProjectionTables);
+    document.getElementById('showProjection').addEventListener('click', fetchAndDisplayProjection);
+    document.getElementById('projectionColumns').addEventListener('change', () => {
+        document.getElementById('projectionTable').hidden = true;
+        document.getElementById('projectionStatus').textContent = '';
+    });
     document.getElementById('recipeIngredient').addEventListener('change', fetchAndDisplayRecipes);
     document.getElementById('addSessionRecipe').addEventListener('submit', submitSessionRecipe);
     document.getElementById('refreshSessionRecipes').addEventListener('click', fetchAndDisplaySessionRecipes);

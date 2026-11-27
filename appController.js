@@ -145,22 +145,23 @@ router.get('/recipes/by-ingredient', async (req, res) => {
     }
 });
 
-router.get('/recipes/projection', async (req, res) => {
-    const allowed = ['recipeID', 'title', 'baseServings', 'preparationMinutes'];
-    const columns = typeof req.query.columns === 'string' ? req.query.columns.split(',') : [];
-    const ingredient = req.query.ingredient;
-    if (columns.length === 0 || new Set(columns).size !== columns.length || !columns.every(column => allowed.includes(column))) {
-        return res.status(400).json({ error: 'Select at least one valid recipe column.' });
-    }
-    if (ingredient !== undefined && (typeof ingredient !== 'string' || ingredient.trim() === '' || ingredient.length > 100)) {
-        return res.status(400).json({ error: 'Please select a valid ingredient.' });
-    }
+router.get('/projection/schema', async (req, res) => {
     try {
-        const recipes = await appService.fetchRecipeProjectionFromDb(columns, ingredient);
-        res.json({ data: recipes });
+        res.json({ data: await appService.fetchProjectionSchema() });
     } catch (error) {
-        console.error('Failed to project recipe columns:', error);
-        res.status(500).json({ error: 'Unable to load selected recipe columns.' });
+        console.error('Failed to load table choices:', error);
+        res.status(500).json({ error: 'Unable to load tables and columns.' });
+    }
+});
+
+router.post('/projection', async (req, res) => {
+    try {
+        const { table, columns } = req.body || {};
+        res.json({ data: await appService.fetchProjectionFromDb(table, columns, currentUserEmail) });
+    } catch (error) {
+        if (error.status === 400) return res.status(400).json({ error: error.message });
+        console.error('Failed to load selected columns:', error);
+        res.status(500).json({ error: 'Unable to load selected columns.' });
     }
 });
 
