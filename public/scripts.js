@@ -83,6 +83,9 @@ async function fetchAndDisplayRecipes() {
         if (request !== recipesRequest) return;
         if (!ingredient && !projected) {
             const recipeSelect = document.getElementById('preparedRecipeId');
+            const divisionRecipes = document.getElementById('divisionRecipes');
+            const selectedIDs = Array.from(divisionRecipes.querySelectorAll('input:checked'), input => input.value);
+            divisionRecipes.replaceChildren();
             const selectedRecipe = recipeSelect.value;
             recipeSelect.replaceChildren();
             const placeholder = document.createElement('option');
@@ -94,7 +97,16 @@ async function fetchAndDisplayRecipes() {
                 option.value = String(recipe.recipeID);
                 option.textContent = `${recipe.recipeID}: ${recipe.title ?? 'Untitled recipe'}`;
                 recipeSelect.appendChild(option);
+                const label = document.createElement('label');
+                const checkbox = document.createElement('input');
+                checkbox.type = 'checkbox';
+                checkbox.name = 'divisionRecipe';
+                checkbox.value = String(recipe.recipeID);
+                checkbox.checked = selectedIDs.includes(checkbox.value);
+                label.append(checkbox, ` ${recipe.title ?? recipe.recipeID} `);
+                divisionRecipes.appendChild(label);
             }
+            if (payload.data.length === 0) divisionRecipes.textContent = 'No recipes available.';
             recipeSelect.value = selectedRecipe;
         }
         for (const recipe of payload.data) {
@@ -721,6 +733,15 @@ document.getElementById('reasonButton').addEventListener('click', () => {
 // Initializes the webpage functionalities.
 // Add or remove event listeners based on the desired functionalities.
 window.onload = function() {
+    document.getElementById('selectedRecipesUsersButton').addEventListener('click', () => {
+        const ids = Array.from(document.querySelectorAll('input[name="divisionRecipe"]:checked'), input => input.value);
+        if (ids.length === 0) {
+            document.getElementById('selectedRecipesUsersTable').hidden = true;
+            document.getElementById('selectedRecipesUsersStatus').textContent = 'Select at least one recipe.';
+            return;
+        }
+        return showReport('selectedRecipesUsers', '/users/cooked-selected-recipes?recipeIDs=' + encodeURIComponent(ids.join(',')), ['email', 'displayName']);
+    });
     document.querySelectorAll('input[name="recipeColumn"]').forEach(input => input.addEventListener('change', fetchAndDisplayRecipes));
     document.getElementById('recipeIngredient').addEventListener('change', fetchAndDisplayRecipes);
     document.getElementById('addSessionRecipe').addEventListener('submit', submitSessionRecipe);

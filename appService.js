@@ -159,6 +159,26 @@ async function fetchRecipeProjectionFromDb(columns, ingredientName) {
     });
 }
 
+// Query: DIVISION users who cooked all selected recipes
+async function fetchUsersWhoCookedSelectedRecipes(recipeIDs) {
+    const binds = { recipeCount: recipeIDs.length };
+    const placeholders = recipeIDs.map((id, index) => {
+        binds[`recipe${index}`] = id;
+        return `:recipe${index}`;
+    }).join(', ');
+    return getRows(
+        `SELECT u.email AS "email", u.displayName AS "displayName"
+         FROM "User" u
+         JOIN CookingSession s ON s.email = u.email
+         JOIN Prepares p ON p.sessionID = s.sessionID
+         WHERE p.recipeID IN (${placeholders})
+         GROUP BY u.email, u.displayName
+         HAVING COUNT(DISTINCT p.recipeID) = :recipeCount
+         ORDER BY u.email`,
+        binds
+    );
+}
+
 // Query: DELETE recipe
 async function deleteRecipeFromDb(recipeID) {
     return withOracleDB(async (connection) => {
@@ -412,6 +432,7 @@ module.exports = {
     fetchIngredientsFromDb,
     fetchRecipesByIngredientFromDb,
     fetchRecipeProjectionFromDb,
+    fetchUsersWhoCookedSelectedRecipes,
     deleteRecipeFromDb,
     fetchRecipeIngredientsFromDb,
     fetchRecipeStepsFromDb,

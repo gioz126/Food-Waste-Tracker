@@ -128,6 +128,20 @@
 
     <section aria-labelledby="cookingSessionsHeading">
         <h2 id="cookingSessionsHeading">Cooking sessions</h2>
+        <h3>Users who have cooked all selected recipes</h3>
+        <p>Select recipes, then find users who have prepared every one of them.</p>
+        <div id="divisionRecipes">Loading recipe choices…</div>
+        <button id="selectedRecipesUsersButton" type="button">Find users</button>
+        <p id="selectedRecipesUsersStatus" role="status" aria-live="polite"></p>
+        <table id="selectedRecipesUsersTable" border="1" hidden>
+            <thead>
+                <tr>
+                    <th scope="col">User email</th>
+                    <th scope="col">Display name</th>
+                </tr>
+            </thead>
+            <tbody></tbody>
+        </table>
         <h3>Create a cooking session</h3>
         <form id="createCookingSession">
             <label for="sessionId">Session ID (a new positive whole number)</label>

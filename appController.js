@@ -182,6 +182,15 @@ router.get('/recipes/:recipeID/tools', async (req, res) => {
     }
 });
 
+router.get('/users/cooked-selected-recipes', async (req, res) => {
+    const ids = typeof req.query.recipeIDs === 'string' ? req.query.recipeIDs.split(',') : [];
+    if (ids.length === 0 || ids.length > 1000 || ids.some(id => !/^-?\d+$/.test(id) || !Number.isSafeInteger(Number(id)))) {
+        return res.status(400).json({ error: 'Select at least one recipe (up to 1000).' });
+    }
+    const recipeIDs = [...new Set(ids.map(Number))];
+    await sendReport(res, () => appService.fetchUsersWhoCookedSelectedRecipes(recipeIDs));
+});
+
 router.get('/cooking-sessions', async (req, res) => {
     try {
         const sessions = await appService.fetchCookingSessionsFromDb();
@@ -284,7 +293,7 @@ async function sendReport(res, getData) {
         const rows = await getData();
         res.json({ data: rows });
     } catch (error) {
-        console.error('Failed to load waste report:', error);
+        console.error('Failed to load report:', error);
         res.status(500).json({ error: 'Unable to load the report. Please try again.' });
     }
 }
