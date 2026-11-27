@@ -99,6 +99,11 @@ async function fetchAndDisplayRecipes() {
             toolsButton.textContent = 'View tools';
             toolsButton.addEventListener('click', () => fetchAndDisplayRecipeTools(recipe));
             row.insertCell().appendChild(toolsButton);
+            const deleteButton = document.createElement('button');
+            deleteButton.type = 'button';
+            deleteButton.textContent = 'Delete recipe';
+            deleteButton.addEventListener('click', () => deleteRecipe(recipe, deleteButton));
+            row.insertCell().appendChild(deleteButton);
         }
         status.textContent = payload.data.length === 0
             ? 'No recipes found.'
@@ -110,6 +115,48 @@ async function fetchAndDisplayRecipes() {
     } finally {
         refresh.disabled = false;
         table.setAttribute('aria-busy', 'false');
+    }
+}
+
+let recipeDeletionInProgress = false;
+
+async function deleteRecipe(recipe, button) {
+    if (recipeDeletionInProgress) return;
+    const confirmed = window.confirm(
+        `Delete recipe ${recipe.recipeID}: ${recipe.title ?? 'Untitled recipe'}?\n\n` +
+        'This also removes its steps, ingredient requirements, tool links, and prepared-recipe entries in cooking sessions. This cannot be undone.'
+    );
+    if (!confirmed) return;
+
+    const status = document.getElementById('recipeDeleteStatus');
+    recipeDeletionInProgress = true;
+    button.disabled = true;
+    status.textContent = 'Deleting recipe…';
+    try {
+        const response = await fetch(`/recipes/${encodeURIComponent(recipe.recipeID)}`, { method: 'DELETE' });
+        const result = await response.json();
+        if (!response.ok) {
+            status.textContent = result.error || 'Unable to delete recipe. Please try again.';
+            return;
+        }
+        recipeIngredientsRequest++;
+        recipeStepsRequest++;
+        recipeToolsRequest++;
+        for (const name of ['Ingredients', 'Steps', 'Tools']) {
+            document.getElementById(`recipe${name}Body`).replaceChildren();
+            document.getElementById(`recipe${name}Table`).setAttribute('aria-busy', 'false');
+            document.getElementById(`recipe${name}Heading`).textContent = `Recipe ${name.toLowerCase()}`;
+            document.getElementById(`recipe${name}Status`).textContent = `Select View ${name.toLowerCase()} for a recipe.`;
+        }
+        status.textContent = `Recipe ${recipe.recipeID} deleted successfully.`;
+        await fetchAndDisplayRecipes();
+        if (selectedCookingSessionID !== null) await fetchAndDisplaySessionRecipes();
+    } catch (error) {
+        status.textContent = 'Unable to confirm the deletion. Refresh recipes before trying again.';
+        console.error('Failed to delete recipe:', error);
+    } finally {
+        recipeDeletionInProgress = false;
+        button.disabled = false;
     }
 }
 

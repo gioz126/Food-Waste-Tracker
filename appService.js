@@ -116,6 +116,18 @@ async function fetchRecipesFromDb() {
     });
 }
 
+// Query: DELETE recipe
+async function deleteRecipeFromDb(recipeID) {
+    return withOracleDB(async (connection) => {
+        const result = await connection.execute(
+            'DELETE FROM Recipe WHERE recipeID = :recipeID',
+            { recipeID },
+            { autoCommit: true }
+        );
+        return result.rowsAffected === 1;
+    });
+}
+
 async function fetchRecipeIngredientsFromDb(recipeID) {
     return withOracleDB(async (connection) => {
         const result = await connection.execute(
@@ -354,6 +366,7 @@ module.exports = {
     commonReasons,
     fetchInventoryFromDb,
     fetchRecipesFromDb,
+    deleteRecipeFromDb,
     fetchRecipeIngredientsFromDb,
     fetchRecipeStepsFromDb,
     fetchRecipeToolsFromDb,

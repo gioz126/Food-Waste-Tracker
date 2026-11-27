@@ -49,6 +49,7 @@
         <h2 id="recipesHeading">Recipes</h2>
         <button id="refreshRecipes" type="button">Refresh recipes</button>
         <p id="recipesStatus" role="status" aria-live="polite"></p>
+        <p id="recipeDeleteStatus" role="status" aria-live="polite"></p>
         <div style="overflow-x: auto;">
             <table id="recipesTable" border="1" aria-describedby="recipesStatus">
                 <thead>
@@ -60,6 +61,7 @@
                         <th scope="col">Ingredients</th>
                         <th scope="col">Steps</th>
                         <th scope="col">Tools</th>
+                        <th scope="col">Delete</th>
                     </tr>
                 </thead>
                 <tbody id="recipesBody"></tbody>

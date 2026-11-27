@@ -74,6 +74,26 @@ router.get('/recipes', async (req, res) => {
     }
 });
 
+router.delete('/recipes/:recipeID', async (req, res) => {
+    const recipeID = Number(req.params.recipeID);
+    if (!/^-?\d+$/.test(req.params.recipeID) || !Number.isSafeInteger(recipeID)) {
+        return res.status(400).json({ error: 'Recipe ID must be an integer.' });
+    }
+    try {
+        const deleted = await appService.deleteRecipeFromDb(recipeID);
+        if (!deleted) {
+            return res.status(404).json({ error: 'That recipe no longer exists. Please refresh recipes.' });
+        }
+        res.json({ success: true });
+    } catch (error) {
+        if (error.errorNum === 2292) {
+            return res.status(409).json({ error: 'This recipe is still referenced by other records and cannot be deleted.' });
+        }
+        console.error('Failed to delete recipe:', error);
+        res.status(500).json({ error: 'Unable to delete recipe. Please try again.' });
+    }
+});
+
 router.get('/recipes/:recipeID/ingredients', async (req, res) => {
     const recipeID = Number(req.params.recipeID);
     if (!Number.isSafeInteger(recipeID)) {
