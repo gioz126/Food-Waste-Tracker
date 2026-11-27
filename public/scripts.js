@@ -70,6 +70,11 @@ async function fetchAndDisplayRecipes() {
             for (const field of fields) {
                 row.insertCell().textContent = recipe[field] ?? '—';
             }
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.textContent = 'View ingredients';
+            button.addEventListener('click', () => fetchAndDisplayRecipeIngredients(recipe));
+            row.insertCell().appendChild(button);
         }
         status.textContent = payload.data.length === 0
             ? 'No recipes found.'
@@ -81,6 +86,52 @@ async function fetchAndDisplayRecipes() {
     } finally {
         refresh.disabled = false;
         table.setAttribute('aria-busy', 'false');
+    }
+}
+
+let recipeIngredientsRequest = 0;
+
+async function fetchAndDisplayRecipeIngredients(recipe) {
+    const request = ++recipeIngredientsRequest;
+    const table = document.getElementById('recipeIngredientsTable');
+    const body = document.getElementById('recipeIngredientsBody');
+    const status = document.getElementById('recipeIngredientsStatus');
+    const heading = document.getElementById('recipeIngredientsHeading');
+
+    heading.textContent = `Ingredients for ${recipe.title ?? recipe.recipeID}`;
+    body.replaceChildren();
+    table.setAttribute('aria-busy', 'true');
+    status.textContent = 'Loading ingredients…';
+
+    try {
+        const response = await fetch(`/recipes/${encodeURIComponent(recipe.recipeID)}/ingredients`);
+        if (!response.ok) {
+            throw new Error('Recipe ingredients request failed.');
+        }
+        const payload = await response.json();
+        if (!Array.isArray(payload.data)) {
+            throw new Error('Invalid recipe ingredients response.');
+        }
+        if (request !== recipeIngredientsRequest) return;
+
+        for (const ingredient of payload.data) {
+            const row = body.insertRow();
+            for (const field of ['ingredientName', 'quantityRequired', 'baseUnit']) {
+                row.insertCell().textContent = ingredient[field] ?? '—';
+            }
+        }
+        status.textContent = payload.data.length === 0
+            ? 'No ingredients recorded for this recipe.'
+            : `Quantities are for the recipe's base servings (${recipe.baseServings ?? '—'}).`;
+    } catch (error) {
+        if (request !== recipeIngredientsRequest) return;
+        body.replaceChildren();
+        status.textContent = 'Unable to load ingredients. Please click View ingredients to try again.';
+        console.error('Failed to load recipe ingredients:', error);
+    } finally {
+        if (request === recipeIngredientsRequest) {
+            table.setAttribute('aria-busy', 'false');
+        }
     }
 }
 

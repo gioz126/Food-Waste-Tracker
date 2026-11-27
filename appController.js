@@ -74,6 +74,21 @@ router.get('/recipes', async (req, res) => {
     }
 });
 
+router.get('/recipes/:recipeID/ingredients', async (req, res) => {
+    const recipeID = Number(req.params.recipeID);
+    if (!Number.isSafeInteger(recipeID)) {
+        return res.status(400).json({ error: 'Recipe ID must be an integer.' });
+    }
+
+    try {
+        const ingredients = await appService.fetchRecipeIngredientsFromDb(recipeID);
+        res.json({ data: ingredients });
+    } catch (error) {
+        console.error('Failed to fetch recipe ingredients:', error);
+        res.status(500).json({ error: 'Unable to load recipe ingredients.' });
+    }
+});
+
 router.get('/inventory', async (req, res) => {
     try {
         // Sample application user while developing the inventory page.

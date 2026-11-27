@@ -57,9 +57,25 @@
                         <th scope="col">Title</th>
                         <th scope="col">Base servings</th>
                         <th scope="col">Preparation time (minutes)</th>
+                        <th scope="col">Ingredients</th>
                     </tr>
                 </thead>
                 <tbody id="recipesBody"></tbody>
+            </table>
+        </div>
+        <h3 id="recipeIngredientsHeading">Recipe ingredients</h3>
+        <p id="recipeIngredientsStatus" role="status" aria-live="polite">Select View ingredients for a recipe.</p>
+        <div style="overflow-x: auto;">
+            <table id="recipeIngredientsTable" border="1" aria-labelledby="recipeIngredientsHeading"
+                   aria-describedby="recipeIngredientsStatus">
+                <thead>
+                    <tr>
+                        <th scope="col">Ingredient</th>
+                        <th scope="col">Quantity required</th>
+                        <th scope="col">Unit</th>
+                    </tr>
+                </thead>
+                <tbody id="recipeIngredientsBody"></tbody>
             </table>
         </div>
     </section>

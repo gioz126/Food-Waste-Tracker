@@ -116,6 +116,23 @@ async function fetchRecipesFromDb() {
     });
 }
 
+async function fetchRecipeIngredientsFromDb(recipeID) {
+    return withOracleDB(async (connection) => {
+        const result = await connection.execute(
+            `SELECT r.ingredientName AS "ingredientName",
+                    r.quantityRequired AS "quantityRequired",
+                    i.baseUnit AS "baseUnit"
+             FROM Requires r
+             JOIN Ingredient i ON i.ingredientName = r.ingredientName
+             WHERE r.recipeID = :recipeID
+             ORDER BY r.ingredientName`,
+            { recipeID },
+            { outFormat: oracledb.OUT_FORMAT_OBJECT }
+        );
+        return result.rows;
+    });
+}
+
 async function fetchDemotableFromDb() {
     return await withOracleDB(async (connection) => {
         const result = await connection.execute('SELECT * FROM DEMOTABLE');
@@ -185,6 +202,7 @@ async function countDemotable() {
 module.exports = {
     fetchInventoryFromDb,
     fetchRecipesFromDb,
+    fetchRecipeIngredientsFromDb,
     testOracleConnection,
     fetchDemotableFromDb,
     initiateDemotable, 
