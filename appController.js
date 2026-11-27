@@ -64,6 +64,16 @@ router.get('/count-demotable', async (req, res) => {
     }
 });
 
+router.get('/recipes', async (req, res) => {
+    try {
+        const recipes = await appService.fetchRecipesFromDb();
+        res.json({ data: recipes });
+    } catch (error) {
+        console.error('Failed to fetch recipes:', error);
+        res.status(500).json({ error: 'Unable to load recipes.' });
+    }
+});
+
 router.get('/inventory', async (req, res) => {
     try {
         // Sample application user while developing the inventory page.
