@@ -74,6 +74,69 @@ router.get('/recipes', async (req, res) => {
     }
 });
 
+router.get('/ingredients', async (req, res) => {
+    try {
+        const ingredients = await appService.fetchIngredientsFromDb();
+        res.json({ data: ingredients });
+    } catch (error) {
+        console.error('Failed to fetch ingredients:', error);
+        res.status(500).json({ error: 'Unable to load ingredients.' });
+    }
+});
+
+router.get('/recipes/by-ingredient', async (req, res) => {
+    const ingredientName = req.query.ingredient;
+    if (typeof ingredientName !== 'string' || ingredientName.trim() === '' || ingredientName.length > 100) {
+        return res.status(400).json({ error: 'Please select an ingredient (up to 100 characters).' });
+    }
+    try {
+        const recipes = await appService.fetchRecipesByIngredientFromDb(ingredientName);
+        res.json({ data: recipes });
+    } catch (error) {
+        console.error('Failed to fetch recipes by ingredient:', error);
+        res.status(500).json({ error: 'Unable to search recipes by ingredient.' });
+    }
+});
+
+router.get('/recipes/projection', async (req, res) => {
+    const allowed = ['recipeID', 'title', 'baseServings', 'preparationMinutes'];
+    const columns = typeof req.query.columns === 'string' ? req.query.columns.split(',') : [];
+    const ingredient = req.query.ingredient;
+    if (columns.length === 0 || new Set(columns).size !== columns.length || !columns.every(column => allowed.includes(column))) {
+        return res.status(400).json({ error: 'Select at least one valid recipe column.' });
+    }
+    if (ingredient !== undefined && (typeof ingredient !== 'string' || ingredient.trim() === '' || ingredient.length > 100)) {
+        return res.status(400).json({ error: 'Please select a valid ingredient.' });
+    }
+    try {
+        const recipes = await appService.fetchRecipeProjectionFromDb(columns, ingredient);
+        res.json({ data: recipes });
+    } catch (error) {
+        console.error('Failed to project recipe columns:', error);
+        res.status(500).json({ error: 'Unable to load selected recipe columns.' });
+    }
+});
+
+router.delete('/recipes/:recipeID', async (req, res) => {
+    const recipeID = Number(req.params.recipeID);
+    if (!/^-?\d+$/.test(req.params.recipeID) || !Number.isSafeInteger(recipeID)) {
+        return res.status(400).json({ error: 'Recipe ID must be an integer.' });
+    }
+    try {
+        const deleted = await appService.deleteRecipeFromDb(recipeID);
+        if (!deleted) {
+            return res.status(404).json({ error: 'That recipe no longer exists. Please refresh recipes.' });
+        }
+        res.json({ success: true });
+    } catch (error) {
+        if (error.errorNum === 2292) {
+            return res.status(409).json({ error: 'This recipe is still referenced by other records and cannot be deleted.' });
+        }
+        console.error('Failed to delete recipe:', error);
+        res.status(500).json({ error: 'Unable to delete recipe. Please try again.' });
+    }
+});
+
 router.get('/recipes/:recipeID/ingredients', async (req, res) => {
     const recipeID = Number(req.params.recipeID);
     if (!Number.isSafeInteger(recipeID)) {
@@ -117,6 +180,15 @@ router.get('/recipes/:recipeID/tools', async (req, res) => {
         console.error('Failed to fetch recipe tools:', error);
         res.status(500).json({ error: 'Unable to load recipe tools.' });
     }
+});
+
+router.get('/users/cooked-selected-recipes', async (req, res) => {
+    const ids = typeof req.query.recipeIDs === 'string' ? req.query.recipeIDs.split(',') : [];
+    if (ids.length === 0 || ids.length > 1000 || ids.some(id => !/^-?\d+$/.test(id) || !Number.isSafeInteger(Number(id)))) {
+        return res.status(400).json({ error: 'Select at least one recipe (up to 1000).' });
+    }
+    const recipeIDs = [...new Set(ids.map(Number))];
+    await sendReport(res, () => appService.fetchUsersWhoCookedSelectedRecipes(recipeIDs));
 });
 
 router.get('/cooking-sessions', async (req, res) => {
@@ -221,7 +293,7 @@ async function sendReport(res, getData) {
         const rows = await getData();
         res.json({ data: rows });
     } catch (error) {
-        console.error('Failed to load waste report:', error);
+        console.error('Failed to load report:', error);
         res.status(500).json({ error: 'Unable to load the report. Please try again.' });
     }
 }

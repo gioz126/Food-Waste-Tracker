@@ -42,8 +42,14 @@ async function fetchAndDisplayInventory() {
     }
 }
 
+let recipesRequest = 0;
+
 // Load recipes from the backend and display one recipe per row.
 async function fetchAndDisplayRecipes() {
+    const request = ++recipesRequest;
+    const ingredient = document.getElementById('recipeIngredient').value;
+    const fields = Array.from(document.querySelectorAll('input[name="recipeColumn"]:checked'), input => input.value);
+    const projected = fields.length !== 4;
     const table = document.getElementById('recipesTable');
     const body = document.getElementById('recipesBody');
     const status = document.getElementById('recipesStatus');
@@ -53,9 +59,19 @@ async function fetchAndDisplayRecipes() {
     table.setAttribute('aria-busy', 'true');
     status.textContent = 'Loading recipes…';
     body.replaceChildren();
+    table.querySelectorAll('th[data-column]').forEach(th => { th.hidden = !fields.includes(th.dataset.column); });
+    table.querySelectorAll('.recipeAction').forEach(th => { th.hidden = projected; });
 
     try {
-        const response = await fetch('/recipes');
+        if (fields.length === 0) {
+            status.textContent = 'Select at least one recipe column.';
+            return;
+        }
+        let url = ingredient ? `/recipes/by-ingredient?ingredient=${encodeURIComponent(ingredient)}` : '/recipes';
+        if (projected) {
+            url = `/recipes/projection?columns=${fields.join(',')}` + (ingredient ? `&ingredient=${encodeURIComponent(ingredient)}` : '');
+        }
+        const response = await fetch(url);
         if (!response.ok) {
             throw new Error('Recipes request failed.');
         }
@@ -64,26 +80,41 @@ async function fetchAndDisplayRecipes() {
             throw new Error('Invalid recipes response.');
         }
 
-        const fields = ['recipeID', 'title', 'baseServings', 'preparationMinutes'];
-        const recipeSelect = document.getElementById('preparedRecipeId');
-        const selectedRecipe = recipeSelect.value;
-        recipeSelect.replaceChildren();
-        const placeholder = document.createElement('option');
-        placeholder.value = '';
-        placeholder.textContent = 'Select a recipe';
-        recipeSelect.appendChild(placeholder);
-        for (const recipe of payload.data) {
-            const option = document.createElement('option');
-            option.value = String(recipe.recipeID);
-            option.textContent = `${recipe.recipeID}: ${recipe.title ?? 'Untitled recipe'}`;
-            recipeSelect.appendChild(option);
+        if (request !== recipesRequest) return;
+        if (!ingredient && !projected) {
+            const recipeSelect = document.getElementById('preparedRecipeId');
+            const divisionRecipes = document.getElementById('divisionRecipes');
+            const selectedIDs = Array.from(divisionRecipes.querySelectorAll('input:checked'), input => input.value);
+            divisionRecipes.replaceChildren();
+            const selectedRecipe = recipeSelect.value;
+            recipeSelect.replaceChildren();
+            const placeholder = document.createElement('option');
+            placeholder.value = '';
+            placeholder.textContent = 'Select a recipe';
+            recipeSelect.appendChild(placeholder);
+            for (const recipe of payload.data) {
+                const option = document.createElement('option');
+                option.value = String(recipe.recipeID);
+                option.textContent = `${recipe.recipeID}: ${recipe.title ?? 'Untitled recipe'}`;
+                recipeSelect.appendChild(option);
+                const label = document.createElement('label');
+                const checkbox = document.createElement('input');
+                checkbox.type = 'checkbox';
+                checkbox.name = 'divisionRecipe';
+                checkbox.value = String(recipe.recipeID);
+                checkbox.checked = selectedIDs.includes(checkbox.value);
+                label.append(checkbox, ` ${recipe.title ?? recipe.recipeID} `);
+                divisionRecipes.appendChild(label);
+            }
+            if (payload.data.length === 0) divisionRecipes.textContent = 'No recipes available.';
+            recipeSelect.value = selectedRecipe;
         }
-        recipeSelect.value = selectedRecipe;
         for (const recipe of payload.data) {
             const row = body.insertRow();
             for (const field of fields) {
                 row.insertCell().textContent = recipe[field] ?? '—';
             }
+            if (projected) continue;
             const button = document.createElement('button');
             button.type = 'button';
             button.textContent = 'View ingredients';
@@ -99,17 +130,91 @@ async function fetchAndDisplayRecipes() {
             toolsButton.textContent = 'View tools';
             toolsButton.addEventListener('click', () => fetchAndDisplayRecipeTools(recipe));
             row.insertCell().appendChild(toolsButton);
+            const deleteButton = document.createElement('button');
+            deleteButton.type = 'button';
+            deleteButton.textContent = 'Delete recipe';
+            deleteButton.addEventListener('click', () => deleteRecipe(recipe, deleteButton));
+            row.insertCell().appendChild(deleteButton);
         }
         status.textContent = payload.data.length === 0
             ? 'No recipes found.'
             : `${payload.data.length} ${payload.data.length === 1 ? 'recipe' : 'recipes'} loaded.`;
+        if (projected) status.textContent += ' Select all columns to use recipe actions.';
     } catch (error) {
+        if (request !== recipesRequest) return;
         body.replaceChildren();
         status.textContent = 'Unable to load recipes. Please try Refresh recipes again.';
         console.error('Failed to load recipes:', error);
     } finally {
-        refresh.disabled = false;
-        table.setAttribute('aria-busy', 'false');
+        if (request === recipesRequest) {
+            document.getElementById('recipeColumns').disabled = false;
+            refresh.disabled = false;
+            table.setAttribute('aria-busy', 'false');
+        }
+    }
+}
+
+async function loadRecipeIngredientOptions() {
+    const select = document.getElementById('recipeIngredient');
+    const status = document.getElementById('ingredientOptionsStatus');
+    select.disabled = true;
+    try {
+        const response = await fetch('/ingredients');
+        if (!response.ok) throw new Error('Unable to load ingredients.');
+        const result = await response.json();
+        if (!Array.isArray(result.data)) throw new Error('Invalid ingredients response.');
+        select.replaceChildren();
+        select.add(new Option('All recipes', ''));
+        for (const ingredient of result.data) {
+            select.add(new Option(ingredient.ingredientName, ingredient.ingredientName));
+        }
+        select.disabled = false;
+        status.textContent = '';
+    } catch (error) {
+        status.textContent = 'Unable to load ingredients. Refresh recipes to try again.';
+    }
+}
+
+let recipeDeletionInProgress = false;
+
+async function deleteRecipe(recipe, button) {
+    if (recipeDeletionInProgress) return;
+    const confirmed = window.confirm(
+        `Delete recipe ${recipe.recipeID}: ${recipe.title ?? 'Untitled recipe'}?\n\n` +
+        'This also removes its steps, ingredient requirements, tool links, and prepared-recipe entries in cooking sessions. This cannot be undone.'
+    );
+    if (!confirmed) return;
+
+    const status = document.getElementById('recipeDeleteStatus');
+    recipeDeletionInProgress = true;
+    button.disabled = true;
+    status.textContent = 'Deleting recipe…';
+    try {
+        const response = await fetch(`/recipes/${encodeURIComponent(recipe.recipeID)}`, { method: 'DELETE' });
+        const result = await response.json();
+        if (!response.ok) {
+            status.textContent = result.error || 'Unable to delete recipe. Please try again.';
+            return;
+        }
+        recipeIngredientsRequest++;
+        recipeStepsRequest++;
+        recipeToolsRequest++;
+        for (const name of ['Ingredients', 'Steps', 'Tools']) {
+            document.getElementById(`recipe${name}Body`).replaceChildren();
+            document.getElementById(`recipe${name}Table`).setAttribute('aria-busy', 'false');
+            document.getElementById(`recipe${name}Heading`).textContent = `Recipe ${name.toLowerCase()}`;
+            document.getElementById(`recipe${name}Status`).textContent = `Select View ${name.toLowerCase()} for a recipe.`;
+        }
+        status.textContent = `Recipe ${recipe.recipeID} deleted successfully.`;
+        document.getElementById('recipeIngredient').value = '';
+        await fetchAndDisplayRecipes();
+        if (selectedCookingSessionID !== null) await fetchAndDisplaySessionRecipes();
+    } catch (error) {
+        status.textContent = 'Unable to confirm the deletion. Refresh recipes before trying again.';
+        console.error('Failed to delete recipe:', error);
+    } finally {
+        recipeDeletionInProgress = false;
+        button.disabled = false;
     }
 }
 
@@ -628,13 +733,28 @@ document.getElementById('reasonButton').addEventListener('click', () => {
 // Initializes the webpage functionalities.
 // Add or remove event listeners based on the desired functionalities.
 window.onload = function() {
+    document.getElementById('selectedRecipesUsersButton').addEventListener('click', () => {
+        const ids = Array.from(document.querySelectorAll('input[name="divisionRecipe"]:checked'), input => input.value);
+        if (ids.length === 0) {
+            document.getElementById('selectedRecipesUsersTable').hidden = true;
+            document.getElementById('selectedRecipesUsersStatus').textContent = 'Select at least one recipe.';
+            return;
+        }
+        return showReport('selectedRecipesUsers', '/users/cooked-selected-recipes?recipeIDs=' + encodeURIComponent(ids.join(',')), ['email', 'displayName']);
+    });
+    document.querySelectorAll('input[name="recipeColumn"]').forEach(input => input.addEventListener('change', fetchAndDisplayRecipes));
+    document.getElementById('recipeIngredient').addEventListener('change', fetchAndDisplayRecipes);
     document.getElementById('addSessionRecipe').addEventListener('submit', submitSessionRecipe);
     document.getElementById('refreshSessionRecipes').addEventListener('click', fetchAndDisplaySessionRecipes);
     document.getElementById('createCookingSession').addEventListener('submit', submitCookingSession);
     fetchAndDisplayCookingSessions();
     document.getElementById('refreshCookingSessions').addEventListener('click', fetchAndDisplayCookingSessions);
-    fetchAndDisplayRecipes();
-    document.getElementById('refreshRecipes').addEventListener('click', fetchAndDisplayRecipes);
+    fetchAndDisplayRecipes().then(loadRecipeIngredientOptions);
+    document.getElementById('refreshRecipes').addEventListener('click', () => {
+        document.getElementById('recipeIngredient').value = '';
+        loadRecipeIngredientOptions();
+        fetchAndDisplayRecipes();
+    });
     fetchAndDisplayInventory();
     document.getElementById('refreshInventory').addEventListener('click', fetchAndDisplayInventory);
     checkDbConnection();
