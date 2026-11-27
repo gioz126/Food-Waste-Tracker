@@ -2,6 +2,7 @@ const express = require('express');
 const appService = require('./appService');
 
 const router = express.Router();
+const inventoryUserEmail = 'gio@example';
 
 // ----------------------------------------------------------
 // API endpoints
@@ -64,7 +65,6 @@ router.get('/count-demotable', async (req, res) => {
     }
 });
 
-const inventoryUserEmail = 'gio@example';
 
 function sendInventoryError(res, error) {
     if (error.status === 400 || error.status === 404) {

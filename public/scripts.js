@@ -1,3 +1,20 @@
+let selectedBatch = null;
+
+function populateBatchSelects(ingredientSelect, storageSelect, ingredients, locations) {
+    const currentIngredient = ingredientSelect.value;
+    const currentStorage = storageSelect.value;
+    ingredientSelect.replaceChildren(new Option('Choose an ingredient', ''));
+    storageSelect.replaceChildren(new Option('Choose a location', ''));
+    for (const item of ingredients) {
+        ingredientSelect.add(new Option(`${item.ingredientName} (${item.baseUnit || 'unit unspecified'})`, item.ingredientName));
+    }
+    for (const location of locations) {
+        storageSelect.add(new Option(location.locationName, location.storageID));
+    }
+    if (currentIngredient) ingredientSelect.value = currentIngredient;
+    if (currentStorage) storageSelect.value = currentStorage;
+}
+
 async function loadBatchOptions() {
     const fields = document.getElementById('batchFields');
     const reload = document.getElementById('reloadBatchOptions');
@@ -12,15 +29,23 @@ async function loadBatchOptions() {
         if (!ingredientResponse.ok || !storageResponse.ok) throw new Error('Unable to load choices.');
         const ingredients = (await ingredientResponse.json()).data;
         const locations = (await storageResponse.json()).data;
-        const ingredientSelect = document.getElementById('batchIngredient');
-        const storageSelect = document.getElementById('batchStorage');
-        ingredientSelect.replaceChildren(new Option('Choose an ingredient', ''));
-        storageSelect.replaceChildren(new Option('Choose a location', ''));
-        for (const item of ingredients) {
-            ingredientSelect.add(new Option(`${item.ingredientName} (${item.baseUnit || 'unit unspecified'})`, item.ingredientName));
-        }
-        for (const location of locations) {
-            storageSelect.add(new Option(location.locationName, location.storageID));
+        populateBatchSelects(
+            document.getElementById('batchIngredient'),
+            document.getElementById('batchStorage'),
+            ingredients,
+            locations
+        );
+        populateBatchSelects(
+            document.getElementById('editIngredient'),
+            document.getElementById('editStorage'),
+            ingredients,
+            locations
+        );
+        if (selectedBatch) {
+            const editIngredient = document.getElementById('editIngredient');
+            const editStorage = document.getElementById('editStorage');
+            if (!editIngredient.value) editIngredient.value = selectedBatch.ingredientName;
+            if (!editStorage.value) editStorage.value = String(selectedBatch.storageID);
         }
         if (!ingredients.length || !locations.length) {
             status.textContent = 'An ingredient and a storage location are needed before adding a batch.';
@@ -104,6 +129,11 @@ async function fetchAndDisplayInventory() {
                 // textContent safely displays database values without interpreting HTML.
                 row.insertCell().textContent = batch[field] ?? '—';
             }
+            const editButton = document.createElement('button');
+            editButton.type = 'button';
+            editButton.textContent = 'Edit';
+            editButton.addEventListener('click', () => openBatchEditor(batch));
+            row.insertCell().appendChild(editButton);
         }
         status.textContent = payload.data.length === 0
             ? 'No inventory batches found.'
@@ -115,6 +145,96 @@ async function fetchAndDisplayInventory() {
     } finally {
         refresh.disabled = false;
         table.setAttribute('aria-busy', 'false');
+    }
+}
+
+function openBatchEditor(batch) {
+    selectedBatch = {
+        batchID: batch.batchID,
+        ingredientName: batch.ingredientName,
+        storageID: batch.storageID,
+        quantityAdded: batch.quantityAdded,
+        bestBeforeDate: batch.bestBeforeDate ?? null,
+        openedDate: batch.openedDate ?? null,
+        openedQuantity: batch.openedQuantity ?? null
+    };
+
+    document.getElementById('editBatchHeading').textContent = `Edit batch ${batch.batchID}`;
+    document.getElementById('editBatchId').textContent = batch.batchID;
+    document.getElementById('editRemaining').textContent = batch.baseUnit
+        ? `${batch.remainingQuantity} ${batch.baseUnit}`
+        : batch.remainingQuantity;
+    document.getElementById('editIngredient').value = selectedBatch.ingredientName;
+    document.getElementById('editStorage').value = String(selectedBatch.storageID);
+    document.getElementById('editQuantityAdded').value = selectedBatch.quantityAdded;
+    document.getElementById('editBestBefore').value = selectedBatch.bestBeforeDate ?? '';
+    document.getElementById('editOpenedDate').value = selectedBatch.openedDate ?? '';
+    document.getElementById('editOpenedQuantity').value = selectedBatch.openedQuantity ?? '';
+    document.getElementById('editBatchStatus').textContent = '';
+    document.getElementById('editBatchFields').disabled = false;
+    document.getElementById('editBatchContainer').hidden = false;
+}
+
+function closeBatchEditor() {
+    selectedBatch = null;
+    document.getElementById('editBatchContainer').hidden = true;
+    document.getElementById('editBatchForm').reset();
+}
+
+async function saveBatchChanges(event) {
+    event.preventDefault();
+    if (!selectedBatch) return;
+    const form = document.getElementById('editBatchForm');
+    const fields = document.getElementById('editBatchFields');
+    if (fields.disabled || !form.reportValidity()) return;
+
+    const status = document.getElementById('editBatchStatus');
+    const openedQtyRaw = document.getElementById('editOpenedQuantity').value;
+    const edited = {
+        ingredientName: document.getElementById('editIngredient').value,
+        storageID: Number(document.getElementById('editStorage').value),
+        quantityAdded: Number(document.getElementById('editQuantityAdded').value),
+        bestBeforeDate: document.getElementById('editBestBefore').value || null,
+        openedDate: document.getElementById('editOpenedDate').value || null,
+        openedQuantity: openedQtyRaw === '' ? null : Number(openedQtyRaw)
+    };
+
+    const changes = {};
+    for (const key of Object.keys(edited)) {
+        if (edited[key] !== selectedBatch[key]) {
+            changes[key] = edited[key];
+        }
+    }
+
+    if (Object.keys(changes).length === 0) {
+        status.textContent = 'No changes to save.';
+        return;
+    }
+
+    fields.disabled = true;
+    status.textContent = 'Saving changes…';
+    let saved = false;
+    try {
+        const response = await fetch(`/inventory/${selectedBatch.batchID}`, {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(changes)
+        });
+        const result = await response.json();
+        if (!response.ok) {
+            status.textContent = result.error || 'Unable to update the batch.';
+            return;
+        }
+        saved = true;
+        status.textContent = 'Batch updated successfully.';
+        closeBatchEditor();
+        await fetchAndDisplayInventory();
+    } catch (error) {
+        status.textContent = 'Could not confirm the update. Refresh inventory before retrying.';
+    } finally {
+        if (!saved) {
+            fields.disabled = false;
+        }
     }
 }
 
@@ -337,6 +457,11 @@ window.onload = function() {
     document.getElementById('reloadBatchOptions').addEventListener('click', loadBatchOptions);
     fetchAndDisplayInventory();
     document.getElementById('refreshInventory').addEventListener('click', fetchAndDisplayInventory);
+    document.getElementById('editBatchForm').addEventListener('submit', saveBatchChanges);
+    document.getElementById('cancelEditBatch').addEventListener('click', () => {
+        closeBatchEditor();
+        document.getElementById('editBatchStatus').textContent = '';
+    });
     checkDbConnection();
     fetchTableData();
     document.getElementById("resetDemotable").addEventListener("click", resetDemotable);

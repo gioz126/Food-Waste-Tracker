@@ -38,11 +38,36 @@
                         <th scope="col">Unit</th>
                         <th scope="col">Storage location</th>
                         <th scope="col">Best-before date</th>
+                        <th scope="col">Actions</th>
                     </tr>
                 </thead>
                 <tbody id="inventoryBody"></tbody>
             </table>
         </div>
+        <div id="editBatchContainer" hidden>
+            <h3 id="editBatchHeading">Edit batch</h3>
+            <p>Batch ID: <strong id="editBatchId"></strong> | Remaining quantity: <strong id="editRemaining"></strong> (auto-calculated)</p>
+            <form id="editBatchForm">
+                <fieldset id="editBatchFields">
+                    <legend>Batch details</legend>
+                    <p><label for="editIngredient">Ingredient</label>
+                        <select id="editIngredient" required></select></p>
+                    <p><label for="editStorage">Storage location</label>
+                        <select id="editStorage" required></select></p>
+                    <p><label for="editQuantityAdded">Quantity added</label>
+                        <input id="editQuantityAdded" type="number" min="0.001" max="999999999.999" step="0.001" required></p>
+                    <p><label for="editBestBefore">Best-before date (optional)</label>
+                        <input id="editBestBefore" type="date" min="0001-01-01" max="9999-12-31"></p>
+                    <p><label for="editOpenedDate">Opened date (optional)</label>
+                        <input id="editOpenedDate" type="date" min="0001-01-01" max="9999-12-31"></p>
+                    <p><label for="editOpenedQuantity">Opened quantity (optional)</label>
+                        <input id="editOpenedQuantity" type="number" min="0" max="999999999.999" step="0.001"></p>
+                    <button type="submit">Save changes</button>
+                    <button id="cancelEditBatch" type="button">Cancel</button>
+                </fieldset>
+            </form>
+        </div>
+        <p id="editBatchStatus" role="status" aria-live="polite"></p>
     </section>
     <br><hr><br> <!-- ========================================================================= -->
     <section aria-labelledby="addBatchHeading">

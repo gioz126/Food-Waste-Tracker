@@ -116,7 +116,6 @@ const EDITABLE_BATCH_FIELDS = {
     ingredientName: 'ingredientName = :ingredientName',
     storageID: 'storageID = :storageID',
     quantityAdded: 'quantityAdded = :quantityAdded',
-    remainingQuantity: 'remainingQuantity = :remainingQuantity',
     bestBeforeDate: "bestBeforeDate = TO_DATE(:bestBeforeDate, 'FXYYYY-MM-DD')",
     openedDate: "openedDate = TO_DATE(:openedDate, 'FXYYYY-MM-DD')",
     openedQuantity: 'openedQuantity = :openedQuantity'
@@ -197,10 +196,13 @@ async function updateIngredientBatch(email, batchID, changes) {
     if (keys.length === 0) {
         throw batchInputError('Provide at least one field to update.');
     }
-    if (Object.prototype.hasOwnProperty.call(changes, 'batchID')) {
+    if (Object.hasOwn(changes, 'batchID')) {
         throw batchInputError('Batch ID cannot be changed.');
     }
-    const unknownKey = keys.find((key) => !Object.prototype.hasOwnProperty.call(EDITABLE_BATCH_FIELDS, key));
+    if (Object.hasOwn(changes, 'remainingQuantity')) {
+        throw batchInputError('Remaining quantity is calculated automatically and cannot be edited directly.');
+    }
+    const unknownKey = keys.find((key) => !Object.hasOwn(EDITABLE_BATCH_FIELDS, key));
     if (unknownKey) {
         throw batchInputError(`Unknown field: ${unknownKey}.`);
     }
@@ -223,11 +225,6 @@ async function updateIngredientBatch(email, batchID, changes) {
                 throw batchInputError('Quantity added must be a positive number up to 999999999.999, with at most three decimal places.');
             }
             values.quantityAdded = value;
-        } else if (key === 'remainingQuantity') {
-            if (!isValidQuantity(value, true)) {
-                throw batchInputError('Remaining quantity must be between 0 and 999999999.999, with at most three decimal places.');
-            }
-            values.remainingQuantity = value;
         } else if (key === 'openedQuantity') {
             if (value !== null && !isValidQuantity(value, true)) {
                 throw batchInputError('Opened quantity must be null or between 0 and 999999999.999, with at most three decimal places.');
@@ -246,7 +243,6 @@ async function updateIngredientBatch(email, batchID, changes) {
         try {
             const existing = await connection.execute(
                 `SELECT b.quantityAdded AS "quantityAdded",
-                        b.remainingQuantity AS "remainingQuantity",
                         b.openedQuantity AS "openedQuantity"
                  FROM IngredientBatch b
                  JOIN StorageLocation s ON s.storageID = b.storageID
@@ -261,42 +257,34 @@ async function updateIngredientBatch(email, batchID, changes) {
 
             const current = existing.rows[0];
             const nextQuantityAdded = 'quantityAdded' in values ? values.quantityAdded : current.quantityAdded;
-            const nextRemaining = 'remainingQuantity' in values ? values.remainingQuantity : current.remainingQuantity;
             const nextOpened = 'openedQuantity' in values ? values.openedQuantity : (current.openedQuantity ?? null);
 
-            if (nextRemaining > nextQuantityAdded) {
-                throw batchInputError('Remaining quantity cannot exceed quantity added.');
-            }
             if (nextOpened !== null && nextOpened > nextQuantityAdded) {
                 throw batchInputError('Opened quantity cannot exceed quantity added.');
             }
 
-            const consumed = await connection.execute(
-                `SELECT SUM(quantityUsed) AS "used"
-                 FROM Consumes
-                 WHERE batchID = :batchID`,
-                { batchID },
-                { outFormat: oracledb.OUT_FORMAT_OBJECT }
-            );
-
-            const discarded = await connection.execute(
-                `SELECT SUM(quantityDiscarded) AS "wasted"
-                 FROM WasteEvent
-                 WHERE batchID = :batchID`,
-                { batchID },
-                { outFormat: oracledb.OUT_FORMAT_OBJECT }
-            );
-
-            const used = consumed.rows[0].used ?? 0;
-            const wasted = discarded.rows[0].wasted ?? 0;
-            const expectedRemaining = nextQuantityAdded - used - wasted;
-
-            // Compare in thousandths to avoid floating-point rounding differences.
-            if (Math.round(nextRemaining * 1000) !==
-                Math.round(expectedRemaining * 1000)) {
-                throw batchInputError(
-                    `Remaining quantity must equal quantity added minus recorded consumption and waste (${expectedRemaining.toFixed(3)}).`
+            const setClauses = keys.map((key) => EDITABLE_BATCH_FIELDS[key]);
+            if ('quantityAdded' in values) {
+                const consumed = await connection.execute(
+                    `SELECT SUM(quantityUsed) AS "used" FROM Consumes WHERE batchID = :batchID`,
+                    { batchID },
+                    { outFormat: oracledb.OUT_FORMAT_OBJECT }
                 );
+                const discarded = await connection.execute(
+                    `SELECT SUM(quantityDiscarded) AS "wasted" FROM WasteEvent WHERE batchID = :batchID`,
+                    { batchID },
+                    { outFormat: oracledb.OUT_FORMAT_OBJECT }
+                );
+                const used = consumed.rows[0].used ?? 0;
+                const wasted = discarded.rows[0].wasted ?? 0;
+                const computedRemaining = Math.round((values.quantityAdded - used - wasted) * 1000) / 1000;
+                if (computedRemaining < 0) {
+                    throw batchInputError(
+                        `Quantity added cannot be less than recorded consumption and waste (${(used + wasted).toFixed(3)}).`
+                    );
+                }
+                setClauses.push('remainingQuantity = :remainingQuantity');
+                values.remainingQuantity = computedRemaining;
             }
 
             if ('storageID' in values) {
@@ -319,9 +307,8 @@ async function updateIngredientBatch(email, batchID, changes) {
                 }
             }
 
-            const setClauses = keys.map((key) => EDITABLE_BATCH_FIELDS[key]).join(', ');
             await connection.execute(
-                `UPDATE IngredientBatch SET ${setClauses} WHERE batchID = :batchID`,
+                `UPDATE IngredientBatch SET ${setClauses.join(', ')} WHERE batchID = :batchID`,
                 { ...values, batchID }
             );
             await connection.commit();
