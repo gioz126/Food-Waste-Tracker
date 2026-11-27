@@ -26,6 +26,18 @@
 
     <section aria-labelledby="inventoryHeading">
         <h2 id="inventoryHeading">Current inventory</h2>
+        <form id="filterInventoryForm">
+            <fieldset id="filterFields">
+                <legend>Filter inventory</legend>
+                <div id="filterConditions"></div>
+                <p>
+                    <button id="addFilterCondition" type="button">Add condition</button>
+                    <button type="submit">Apply filter</button>
+                    <button id="clearFilter" type="button">Clear filter</button>
+                </p>
+            </fieldset>
+        </form>
+        <p id="filterStatus" role="status" aria-live="polite"></p>
         <button id="refreshInventory" type="button">Refresh inventory</button>
         <p id="inventoryStatus" role="status" aria-live="polite"></p>
         <div style="overflow-x: auto;">

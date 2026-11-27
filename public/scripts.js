@@ -1,4 +1,6 @@
 let selectedBatch = null;
+let availableIngredients = [];
+let availableLocations = [];
 
 function populateBatchSelects(ingredientSelect, storageSelect, ingredients, locations) {
     const currentIngredient = ingredientSelect.value;
@@ -29,6 +31,8 @@ async function loadBatchOptions() {
         if (!ingredientResponse.ok || !storageResponse.ok) throw new Error('Unable to load choices.');
         const ingredients = (await ingredientResponse.json()).data;
         const locations = (await storageResponse.json()).data;
+        availableIngredients = ingredients;
+        availableLocations = locations;
         populateBatchSelects(
             document.getElementById('batchIngredient'),
             document.getElementById('batchStorage'),
@@ -41,6 +45,7 @@ async function loadBatchOptions() {
             ingredients,
             locations
         );
+        refreshFilterDropdowns();
         if (selectedBatch) {
             const editIngredient = document.getElementById('editIngredient');
             const editStorage = document.getElementById('editStorage');
@@ -99,6 +104,25 @@ async function addBatch(event) {
     }
 }
 
+function renderInventoryRows(batches) {
+    const body = document.getElementById('inventoryBody');
+    body.replaceChildren();
+    const fields = ['batchID', 'ingredientName', 'remainingQuantity',
+        'baseUnit', 'locationName', 'bestBeforeDate'];
+    for (const batch of batches) {
+        const row = body.insertRow();
+        for (const field of fields) {
+            // textContent safely displays database values without interpreting HTML.
+            row.insertCell().textContent = batch[field] ?? '—';
+        }
+        const editButton = document.createElement('button');
+        editButton.type = 'button';
+        editButton.textContent = 'Edit';
+        editButton.addEventListener('click', () => openBatchEditor(batch));
+        row.insertCell().appendChild(editButton);
+    }
+}
+
 // Load inventory from the backend and render object rows returned by Oracle.
 async function fetchAndDisplayInventory() {
     const table = document.getElementById('inventoryTable');
@@ -121,20 +145,7 @@ async function fetchAndDisplayInventory() {
             throw new Error('Invalid inventory response.');
         }
 
-        const fields = ['batchID', 'ingredientName', 'remainingQuantity',
-            'baseUnit', 'locationName', 'bestBeforeDate'];
-        for (const batch of payload.data) {
-            const row = body.insertRow();
-            for (const field of fields) {
-                // textContent safely displays database values without interpreting HTML.
-                row.insertCell().textContent = batch[field] ?? '—';
-            }
-            const editButton = document.createElement('button');
-            editButton.type = 'button';
-            editButton.textContent = 'Edit';
-            editButton.addEventListener('click', () => openBatchEditor(batch));
-            row.insertCell().appendChild(editButton);
-        }
+        renderInventoryRows(payload.data);
         status.textContent = payload.data.length === 0
             ? 'No inventory batches found.'
             : `${payload.data.length} inventory ${payload.data.length === 1 ? 'batch' : 'batches'} loaded.`;
@@ -146,6 +157,202 @@ async function fetchAndDisplayInventory() {
         refresh.disabled = false;
         table.setAttribute('aria-busy', 'false');
     }
+}
+
+const FILTER_FIELD_OPTIONS = [
+    ['category', 'Category'],
+    ['ingredientName', 'Ingredient'],
+    ['storageID', 'Storage location'],
+    ['remainingQuantity', 'Remaining quantity'],
+    ['bestBeforeDate', 'Best-before date']
+];
+
+const TEXT_FILTER_OPS = [
+    ['=', 'equals (=)'],
+    ['<>', 'does not equal (<>)']
+];
+
+const RANGE_FILTER_OPS = [
+    ['=', 'equals (=)'],
+    ['<>', 'does not equal (<>)'],
+    ['<', 'less than (<)'],
+    ['<=', 'at most (<=)'],
+    ['>', 'greater than (>)'],
+    ['>=', 'at least (>=)']
+];
+
+function buildFilterValueControl(field, currentValue = '') {
+    if (field === 'category' || field === 'ingredientName' || field === 'storageID') {
+        const select = document.createElement('select');
+        select.className = 'filter-value';
+        select.required = true;
+        select.add(new Option('Choose a value', ''));
+        if (field === 'category') {
+            const categories = [...new Set(availableIngredients.map((i) => i.category).filter(Boolean))].sort();
+            for (const category of categories) {
+                select.add(new Option(category, category));
+            }
+        } else if (field === 'ingredientName') {
+            for (const item of availableIngredients) {
+                select.add(new Option(item.ingredientName, item.ingredientName));
+            }
+        } else {
+            for (const loc of availableLocations) {
+                select.add(new Option(loc.locationName, String(loc.storageID)));
+            }
+        }
+        if (currentValue) select.value = currentValue;
+        return select;
+    }
+
+    const input = document.createElement('input');
+    input.className = 'filter-value';
+    input.required = true;
+    if (field === 'remainingQuantity') {
+        input.type = 'number';
+        input.min = '0';
+        input.max = '999999999.999';
+        input.step = '0.001';
+    } else {
+        input.type = 'date';
+        input.min = '0001-01-01';
+        input.max = '9999-12-31';
+    }
+    input.value = currentValue;
+    return input;
+}
+
+function updateFilterRowControls(row, preserveValue = false) {
+    const field = row.querySelector('.filter-field').value;
+    const opSelect = row.querySelector('.filter-operator');
+    const prevOp = opSelect.value;
+    const ops = (field === 'remainingQuantity' || field === 'bestBeforeDate') ? RANGE_FILTER_OPS : TEXT_FILTER_OPS;
+    opSelect.replaceChildren();
+    for (const [value, label] of ops) {
+        opSelect.add(new Option(label, value));
+    }
+    if (ops.some(([value]) => value === prevOp)) {
+        opSelect.value = prevOp;
+    }
+
+    const oldControl = row.querySelector('.filter-value');
+    const currentValue = preserveValue && oldControl ? oldControl.value : '';
+    const newControl = buildFilterValueControl(field, currentValue);
+    oldControl.replaceWith(newControl);
+}
+
+function updateFilterConnectors() {
+    const rows = document.querySelectorAll('#filterConditions .filter-row');
+    rows.forEach((row, index) => {
+        const connector = row.querySelector('.filter-connector');
+        connector.hidden = index === 0;
+    });
+}
+
+function refreshFilterDropdowns() {
+    const rows = document.querySelectorAll('#filterConditions .filter-row');
+    for (const row of rows) {
+        const field = row.querySelector('.filter-field').value;
+        if (field === 'category' || field === 'ingredientName' || field === 'storageID') {
+            updateFilterRowControls(row, true);
+        }
+    }
+}
+
+function addFilterConditionRow() {
+    const container = document.getElementById('filterConditions');
+    const row = document.createElement('p');
+    row.className = 'filter-row';
+
+    const connector = document.createElement('select');
+    connector.className = 'filter-connector';
+    connector.setAttribute('aria-label', 'Connector');
+    connector.add(new Option('AND', 'AND'));
+    connector.add(new Option('OR', 'OR'));
+
+    const fieldSelect = document.createElement('select');
+    fieldSelect.className = 'filter-field';
+    fieldSelect.setAttribute('aria-label', 'Filter field');
+    for (const [value, label] of FILTER_FIELD_OPTIONS) {
+        fieldSelect.add(new Option(label, value));
+    }
+
+    const opSelect = document.createElement('select');
+    opSelect.className = 'filter-operator';
+    opSelect.setAttribute('aria-label', 'Operator');
+
+    const valuePlaceholder = document.createElement('span');
+    valuePlaceholder.className = 'filter-value';
+
+    const removeButton = document.createElement('button');
+    removeButton.type = 'button';
+    removeButton.textContent = 'Remove';
+    removeButton.addEventListener('click', () => {
+        row.remove();
+        updateFilterConnectors();
+    });
+
+    fieldSelect.addEventListener('change', () => updateFilterRowControls(row, false));
+
+    row.append(connector, ' ', fieldSelect, ' ', opSelect, ' ', valuePlaceholder, ' ', removeButton);
+    container.appendChild(row);
+    updateFilterRowControls(row, false);
+    updateFilterConnectors();
+}
+
+async function applyInventoryFilter(event) {
+    event.preventDefault();
+    const form = document.getElementById('filterInventoryForm');
+    const fields = document.getElementById('filterFields');
+    if (fields.disabled || !form.reportValidity()) return;
+
+    const filterStatus = document.getElementById('filterStatus');
+    const inventoryStatus = document.getElementById('inventoryStatus');
+    const rows = document.querySelectorAll('#filterConditions .filter-row');
+    const conditions = [];
+
+    rows.forEach((row, index) => {
+        const field = row.querySelector('.filter-field').value;
+        const operator = row.querySelector('.filter-operator').value;
+        const rawValue = row.querySelector('.filter-value').value;
+        const value = (field === 'storageID' || field === 'remainingQuantity') ? Number(rawValue) : rawValue;
+        const cond = { field, operator, value };
+        if (index > 0) {
+            cond.connector = row.querySelector('.filter-connector').value;
+        }
+        conditions.push(cond);
+    });
+
+    fields.disabled = true;
+    filterStatus.textContent = 'Filtering inventory…';
+    try {
+        const response = await fetch('/inventory/filter', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ conditions })
+        });
+        const result = await response.json();
+        if (!response.ok) {
+            filterStatus.textContent = result.error || 'Unable to filter inventory.';
+            return;
+        }
+        renderInventoryRows(result.data);
+        filterStatus.textContent = '';
+        inventoryStatus.textContent = result.data.length === 0
+            ? 'No matching inventory batches found.'
+            : `${result.data.length} matching ${result.data.length === 1 ? 'batch' : 'batches'} found.`;
+    } catch (error) {
+        filterStatus.textContent = 'Unable to filter inventory. Please try again.';
+    } finally {
+        fields.disabled = false;
+    }
+}
+
+function clearInventoryFilter() {
+    document.getElementById('filterConditions').replaceChildren();
+    document.getElementById('filterStatus').textContent = '';
+    addFilterConditionRow();
+    fetchAndDisplayInventory();
 }
 
 function openBatchEditor(batch) {
@@ -456,6 +663,10 @@ window.onload = function() {
     document.getElementById('addBatchForm').addEventListener('submit', addBatch);
     document.getElementById('reloadBatchOptions').addEventListener('click', loadBatchOptions);
     fetchAndDisplayInventory();
+    addFilterConditionRow();
+    document.getElementById('addFilterCondition').addEventListener('click', addFilterConditionRow);
+    document.getElementById('filterInventoryForm').addEventListener('submit', applyInventoryFilter);
+    document.getElementById('clearFilter').addEventListener('click', clearInventoryFilter);
     document.getElementById('refreshInventory').addEventListener('click', fetchAndDisplayInventory);
     document.getElementById('editBatchForm').addEventListener('submit', saveBatchChanges);
     document.getElementById('cancelEditBatch').addEventListener('click', () => {
