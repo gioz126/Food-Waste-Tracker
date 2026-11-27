@@ -395,6 +395,59 @@ async function countDemotable() {
 
 
 // ---------------------------------------------------------------
+// Waste & Analytics (Jefferson)
+
+async function showReport(name, url, fields) {
+    const table = document.getElementById(name + 'Table');
+    const body = table.querySelector('tbody');
+    const status = document.getElementById(name + 'Status');
+
+    status.textContent = 'Loading…';
+    table.hidden = true;
+
+    try {
+        const response = await fetch(url);
+        const result = await response.json();
+
+        if (!response.ok) {
+            status.textContent = result.error;
+            return;
+        }
+
+        body.replaceChildren();
+        for (const item of result.data) {
+            const row = body.insertRow();
+            for (const field of fields) {
+                row.insertCell().textContent = item[field] ?? '—';
+            }
+        }
+
+        table.hidden = result.data.length === 0;
+        status.textContent = result.data.length === 0
+            ? 'No results found.'
+            : `Results found: ${result.data.length}`;
+    } catch (error) {
+        status.textContent = 'Unable to load the report. Please try again.';
+        console.error('Failed to load report:', error);
+    }
+}
+
+document.getElementById('categoryButton').addEventListener('click', () => {
+    showReport('category', '/waste/categories', ['category', 'unit', 'times', 'total']);
+});
+
+document.getElementById('repeatForm').addEventListener('submit', (event) => {
+    event.preventDefault();
+    const min = document.getElementById('repeatMin').value;
+    showReport('repeat', '/waste/repeats?min=' + encodeURIComponent(min), ['name', 'times', 'lastDate']);
+});
+
+document.getElementById('reasonButton').addEventListener('click', () => {
+    showReport('reason', '/waste/reasons', ['reason', 'times']);
+});
+
+
+// ---------------------------------------------------------------
 // Initializes the webpage functionalities.
 // Add or remove event listeners based on the desired functionalities.
 window.onload = function() {

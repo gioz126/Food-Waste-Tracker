@@ -131,4 +131,36 @@ router.get('/inventory', async (req, res) => {
 });
 
 
+// ----------------------------------------------------------
+// Waste & Analytics (Jefferson)
+
+async function sendReport(res, getData) {
+    try {
+        const rows = await getData();
+        res.json({ data: rows });
+    } catch (error) {
+        console.error('Failed to load waste report:', error);
+        res.status(500).json({ error: 'Unable to load the report. Please try again.' });
+    }
+}
+
+router.get('/waste/categories', async (req, res) => {
+    await sendReport(res, appService.wasteByCategory);
+});
+
+router.get('/waste/repeats', async (req, res) => {
+    const min = Number(req.query.min);
+
+    if (!Number.isInteger(min) || min < 1 || min > 1000) {
+        return res.status(400).json({ error: 'Please enter a whole number from 1 to 1000.' });
+    }
+
+    await sendReport(res, () => appService.repeatWaste(min));
+});
+
+router.get('/waste/reasons', async (req, res) => {
+    await sendReport(res, appService.commonReasons);
+});
+
+
 module.exports = router;
