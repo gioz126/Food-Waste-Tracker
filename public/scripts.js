@@ -65,6 +65,20 @@ async function fetchAndDisplayRecipes() {
         }
 
         const fields = ['recipeID', 'title', 'baseServings', 'preparationMinutes'];
+        const recipeSelect = document.getElementById('preparedRecipeId');
+        const selectedRecipe = recipeSelect.value;
+        recipeSelect.replaceChildren();
+        const placeholder = document.createElement('option');
+        placeholder.value = '';
+        placeholder.textContent = 'Select a recipe';
+        recipeSelect.appendChild(placeholder);
+        for (const recipe of payload.data) {
+            const option = document.createElement('option');
+            option.value = String(recipe.recipeID);
+            option.textContent = `${recipe.recipeID}: ${recipe.title ?? 'Untitled recipe'}`;
+            recipeSelect.appendChild(option);
+        }
+        recipeSelect.value = selectedRecipe;
         for (const recipe of payload.data) {
             const row = body.insertRow();
             for (const field of fields) {
@@ -263,6 +277,11 @@ async function fetchAndDisplayCookingSessions() {
             for (const field of ['sessionID', 'cookedAt', 'email', 'notes']) {
                 row.insertCell().textContent = session[field] ?? '—';
             }
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.textContent = 'View / add recipes';
+            button.addEventListener('click', () => selectCookingSession(session.sessionID));
+            row.insertCell().appendChild(button);
         }
         status.textContent = payload.data.length === 0
             ? 'No cooking sessions found.'
@@ -308,6 +327,88 @@ async function submitCookingSession(event) {
     } catch (error) {
         status.textContent = 'Unable to confirm the save. Refresh cooking history before trying again.';
         console.error('Failed to save cooking session:', error);
+    } finally {
+        save.disabled = false;
+    }
+}
+
+let selectedCookingSessionID = null;
+let sessionRecipesRequest = 0;
+
+function selectCookingSession(sessionID) {
+    selectedCookingSessionID = sessionID;
+    document.getElementById('sessionRecipesPanel').hidden = false;
+    document.getElementById('sessionRecipesHeading').textContent = `Prepared recipes for session ${sessionID}`;
+    document.getElementById('addSessionRecipe').reset();
+    document.getElementById('addSessionRecipeStatus').textContent = '';
+    return fetchAndDisplaySessionRecipes();
+}
+
+async function fetchAndDisplaySessionRecipes() {
+    if (selectedCookingSessionID === null) return;
+    const request = ++sessionRecipesRequest;
+    const body = document.getElementById('sessionRecipesBody');
+    const table = document.getElementById('sessionRecipesTable');
+    const status = document.getElementById('sessionRecipesStatus');
+    body.replaceChildren();
+    table.setAttribute('aria-busy', 'true');
+    status.textContent = 'Loading prepared recipes…';
+    try {
+        const response = await fetch(`/cooking-sessions/${encodeURIComponent(selectedCookingSessionID)}/recipes`);
+        if (!response.ok) throw new Error('Session recipes request failed.');
+        const payload = await response.json();
+        if (!Array.isArray(payload.data)) throw new Error('Invalid session recipes response.');
+        if (request !== sessionRecipesRequest) return;
+        for (const recipe of payload.data) {
+            const row = body.insertRow();
+            for (const field of ['recipeID', 'title', 'servingsPrepared']) {
+                row.insertCell().textContent = recipe[field] ?? '—';
+            }
+        }
+        status.textContent = payload.data.length === 0
+            ? 'No recipes recorded for this session.'
+            : `${payload.data.length} prepared ${payload.data.length === 1 ? 'recipe' : 'recipes'} loaded.`;
+    } catch (error) {
+        if (request !== sessionRecipesRequest) return;
+        body.replaceChildren();
+        status.textContent = 'Unable to load prepared recipes. Please try Refresh prepared recipes again.';
+        console.error('Failed to load session recipes:', error);
+    } finally {
+        if (request === sessionRecipesRequest) table.setAttribute('aria-busy', 'false');
+    }
+}
+
+async function submitSessionRecipe(event) {
+    event.preventDefault();
+    const form = document.getElementById('addSessionRecipe');
+    const save = document.getElementById('saveSessionRecipe');
+    const status = document.getElementById('addSessionRecipeStatus');
+    if (selectedCookingSessionID === null || save.disabled || !form.reportValidity()) return;
+    const sessionID = selectedCookingSessionID;
+    save.disabled = true;
+    status.textContent = 'Saving prepared recipe…';
+    try {
+        const response = await fetch(`/cooking-sessions/${encodeURIComponent(sessionID)}/recipes`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                recipeID: Number(document.getElementById('preparedRecipeId').value),
+                servingsPrepared: Number(document.getElementById('preparedServings').value)
+            })
+        });
+        const result = await response.json();
+        if (sessionID !== selectedCookingSessionID) return;
+        if (!response.ok) {
+            status.textContent = result.error || 'Unable to save the prepared recipe.';
+            return;
+        }
+        form.reset();
+        status.textContent = 'Prepared recipe saved successfully.';
+        await fetchAndDisplaySessionRecipes();
+    } catch (error) {
+        if (sessionID !== selectedCookingSessionID) return;
+        status.textContent = 'Unable to confirm the save. Refresh prepared recipes before trying again.';
+        console.error('Failed to save session recipe:', error);
     } finally {
         save.disabled = false;
     }
@@ -527,6 +628,8 @@ document.getElementById('reasonButton').addEventListener('click', () => {
 // Initializes the webpage functionalities.
 // Add or remove event listeners based on the desired functionalities.
 window.onload = function() {
+    document.getElementById('addSessionRecipe').addEventListener('submit', submitSessionRecipe);
+    document.getElementById('refreshSessionRecipes').addEventListener('click', fetchAndDisplaySessionRecipes);
     document.getElementById('createCookingSession').addEventListener('submit', submitCookingSession);
     fetchAndDisplayCookingSessions();
     document.getElementById('refreshCookingSessions').addEventListener('click', fetchAndDisplayCookingSessions);

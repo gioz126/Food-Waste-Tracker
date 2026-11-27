@@ -163,6 +163,44 @@ router.post('/cooking-sessions', async (req, res) => {
     }
 });
 
+router.get('/cooking-sessions/:sessionID/recipes', async (req, res) => {
+    const sessionID = Number(req.params.sessionID);
+    if (!Number.isSafeInteger(sessionID)) {
+        return res.status(400).json({ error: 'Session ID must be an integer.' });
+    }
+    try {
+        const recipes = await appService.fetchSessionRecipesFromDb(sessionID);
+        res.json({ data: recipes });
+    } catch (error) {
+        console.error('Failed to fetch session recipes:', error);
+        res.status(500).json({ error: 'Unable to load recipes for this session.' });
+    }
+});
+
+router.post('/cooking-sessions/:sessionID/recipes', async (req, res) => {
+    const sessionID = Number(req.params.sessionID);
+    const { recipeID, servingsPrepared } = req.body || {};
+    if (!Number.isSafeInteger(sessionID) || !Number.isSafeInteger(recipeID)) {
+        return res.status(400).json({ error: 'Session ID and recipe ID must be integers.' });
+    }
+    if (!Number.isSafeInteger(servingsPrepared) || servingsPrepared < 1) {
+        return res.status(400).json({ error: 'Servings must be a positive whole number.' });
+    }
+    try {
+        await appService.addSessionRecipe(sessionID, recipeID, servingsPrepared);
+        res.status(201).json({ success: true });
+    } catch (error) {
+        if (error.errorNum === 1) {
+            return res.status(409).json({ error: 'This recipe is already recorded for this session.' });
+        }
+        if (error.errorNum === 2291) {
+            return res.status(400).json({ error: 'The session or recipe no longer exists. Please refresh.' });
+        }
+        console.error('Failed to add session recipe:', error);
+        res.status(500).json({ error: 'Unable to save the prepared recipe. Please try again.' });
+    }
+});
+
 router.get('/inventory', async (req, res) => {
     try {
         // Sample application user while developing the inventory page.

@@ -144,10 +144,37 @@
                         <th scope="col">Cooked at</th>
                         <th scope="col">User email</th>
                         <th scope="col">Notes</th>
+                        <th scope="col">Prepared recipes</th>
                     </tr>
                 </thead>
                 <tbody id="cookingSessionsBody"></tbody>
             </table>
+        </div>
+        <div id="sessionRecipesPanel" hidden>
+            <h3 id="sessionRecipesHeading">Prepared recipes</h3>
+            <button id="refreshSessionRecipes" type="button">Refresh prepared recipes</button>
+            <p id="sessionRecipesStatus" role="status" aria-live="polite"></p>
+            <table id="sessionRecipesTable" border="1" aria-describedby="sessionRecipesStatus">
+                <thead>
+                    <tr>
+                        <th scope="col">Recipe ID</th>
+                        <th scope="col">Title</th>
+                        <th scope="col">Servings prepared</th>
+                    </tr>
+                </thead>
+                <tbody id="sessionRecipesBody"></tbody>
+            </table>
+            <h4>Add a prepared recipe</h4>
+            <form id="addSessionRecipe">
+                <label for="preparedRecipeId">Recipe</label>
+                <select id="preparedRecipeId" required>
+                    <option value="">Select a recipe</option>
+                </select>
+                <label for="preparedServings">Servings prepared</label>
+                <input id="preparedServings" type="number" min="1" max="9007199254740991" step="1" required>
+                <button id="saveSessionRecipe" type="submit">Add recipe</button>
+            </form>
+            <p id="addSessionRecipeStatus" role="status" aria-live="polite"></p>
         </div>
     </section>
 

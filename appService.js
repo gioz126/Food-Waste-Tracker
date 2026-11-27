@@ -199,6 +199,33 @@ async function createCookingSession(sessionID, cookedAt, email, notes) {
     });
 }
 
+async function fetchSessionRecipesFromDb(sessionID) {
+    return withOracleDB(async (connection) => {
+        const result = await connection.execute(
+            `SELECT r.recipeID AS "recipeID", r.title AS "title",
+                    p.servingsPrepared AS "servingsPrepared"
+             FROM Prepares p
+             JOIN Recipe r ON r.recipeID = p.recipeID
+             WHERE p.sessionID = :sessionID
+             ORDER BY r.recipeID`,
+            { sessionID },
+            { outFormat: oracledb.OUT_FORMAT_OBJECT }
+        );
+        return result.rows;
+    });
+}
+
+async function addSessionRecipe(sessionID, recipeID, servingsPrepared) {
+    return withOracleDB(async (connection) => {
+        await connection.execute(
+            `INSERT INTO Prepares (sessionID, recipeID, servingsPrepared)
+             VALUES (:sessionID, :recipeID, :servingsPrepared)`,
+            { sessionID, recipeID, servingsPrepared },
+            { autoCommit: true }
+        );
+    });
+}
+
 async function fetchDemotableFromDb() {
     return await withOracleDB(async (connection) => {
         const result = await connection.execute('SELECT * FROM DEMOTABLE');
@@ -332,6 +359,8 @@ module.exports = {
     fetchRecipeToolsFromDb,
     fetchCookingSessionsFromDb,
     createCookingSession,
+    fetchSessionRecipesFromDb,
+    addSessionRecipe,
     testOracleConnection,
     fetchDemotableFromDb,
     initiateDemotable, 
