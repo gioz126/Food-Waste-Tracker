@@ -453,22 +453,22 @@ async function fetchRecipeProjectionFromDb(columns, ingredientName) {
     });
 }
 
-// Query: DIVISION users who cooked all selected recipes
-async function fetchUsersWhoCookedSelectedRecipes(recipeIDs) {
-    const binds = { recipeCount: recipeIDs.length };
+// Query: DIVISION current user's sessions with all selected recipes
+async function fetchSessionsWithSelectedRecipes(recipeIDs, email) {
+    const binds = { email, recipeCount: recipeIDs.length };
     const placeholders = recipeIDs.map((id, index) => {
         binds[`recipe${index}`] = id;
         return `:recipe${index}`;
     }).join(', ');
     return getRows(
-        `SELECT u.email AS "email", u.displayName AS "displayName"
-         FROM "User" u
-         JOIN CookingSession s ON s.email = u.email
+        `SELECT s.sessionID AS "sessionID",
+                TO_CHAR(s.cookedAt, 'YYYY-MM-DD HH24:MI:SS') AS "cookedAt"
+         FROM CookingSession s
          JOIN Prepares p ON p.sessionID = s.sessionID
-         WHERE p.recipeID IN (${placeholders})
-         GROUP BY u.email, u.displayName
+         WHERE s.email = :email AND p.recipeID IN (${placeholders})
+         GROUP BY s.sessionID, s.cookedAt
          HAVING COUNT(DISTINCT p.recipeID) = :recipeCount
-         ORDER BY u.email`,
+         ORDER BY s.cookedAt DESC NULLS LAST, s.sessionID DESC`,
         binds
     );
 }
@@ -538,15 +538,16 @@ async function fetchRecipeToolsFromDb(recipeID) {
     });
 }
 
-async function fetchCookingSessionsFromDb() {
+async function fetchCookingSessionsFromDb(email) {
     return withOracleDB(async (connection) => {
         const result = await connection.execute(
             `SELECT sessionID AS "sessionID",
                     TO_CHAR(cookedAt, 'YYYY-MM-DD HH24:MI:SS') AS "cookedAt",
-                    email AS "email", notes AS "notes"
+                    notes AS "notes"
              FROM CookingSession
+             WHERE email = :email
              ORDER BY cookedAt DESC NULLS LAST, sessionID DESC`,
-            [],
+            { email },
             {
                 outFormat: oracledb.OUT_FORMAT_OBJECT,
                 // Read the CLOB as text before the database connection closes.
@@ -568,30 +569,34 @@ async function createCookingSession(sessionID, cookedAt, email, notes) {
     });
 }
 
-async function fetchSessionRecipesFromDb(sessionID) {
+async function fetchSessionRecipesFromDb(sessionID, email) {
     return withOracleDB(async (connection) => {
         const result = await connection.execute(
             `SELECT r.recipeID AS "recipeID", r.title AS "title",
                     p.servingsPrepared AS "servingsPrepared"
              FROM Prepares p
              JOIN Recipe r ON r.recipeID = p.recipeID
-             WHERE p.sessionID = :sessionID
+             JOIN CookingSession s ON s.sessionID = p.sessionID
+             WHERE p.sessionID = :sessionID AND s.email = :email
              ORDER BY r.recipeID`,
-            { sessionID },
+            { sessionID, email },
             { outFormat: oracledb.OUT_FORMAT_OBJECT }
         );
         return result.rows;
     });
 }
 
-async function addSessionRecipe(sessionID, recipeID, servingsPrepared) {
+async function addSessionRecipe(sessionID, recipeID, servingsPrepared, email) {
     return withOracleDB(async (connection) => {
-        await connection.execute(
+        const result = await connection.execute(
             `INSERT INTO Prepares (sessionID, recipeID, servingsPrepared)
-             VALUES (:sessionID, :recipeID, :servingsPrepared)`,
-            { sessionID, recipeID, servingsPrepared },
+             SELECT s.sessionID, :recipeID, :servingsPrepared
+             FROM CookingSession s
+             WHERE s.sessionID = :sessionID AND s.email = :email`,
+            { sessionID, recipeID, servingsPrepared, email },
             { autoCommit: true }
         );
+        return result.rowsAffected === 1;
     });
 }
 
@@ -731,7 +736,7 @@ module.exports = {
     fetchIngredientsFromDb,
     fetchRecipesByIngredientFromDb,
     fetchRecipeProjectionFromDb,
-    fetchUsersWhoCookedSelectedRecipes,
+    fetchSessionsWithSelectedRecipes,
     deleteRecipeFromDb,
     fetchRecipeIngredientsFromDb,
     fetchRecipeStepsFromDb,
