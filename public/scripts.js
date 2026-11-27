@@ -42,6 +42,48 @@ async function fetchAndDisplayInventory() {
     }
 }
 
+// Load recipes from the backend and display one recipe per row.
+async function fetchAndDisplayRecipes() {
+    const table = document.getElementById('recipesTable');
+    const body = document.getElementById('recipesBody');
+    const status = document.getElementById('recipesStatus');
+    const refresh = document.getElementById('refreshRecipes');
+
+    refresh.disabled = true;
+    table.setAttribute('aria-busy', 'true');
+    status.textContent = 'Loading recipes…';
+    body.replaceChildren();
+
+    try {
+        const response = await fetch('/recipes');
+        if (!response.ok) {
+            throw new Error('Recipes request failed.');
+        }
+        const payload = await response.json();
+        if (!Array.isArray(payload.data)) {
+            throw new Error('Invalid recipes response.');
+        }
+
+        const fields = ['recipeID', 'title', 'baseServings', 'preparationMinutes'];
+        for (const recipe of payload.data) {
+            const row = body.insertRow();
+            for (const field of fields) {
+                row.insertCell().textContent = recipe[field] ?? '—';
+            }
+        }
+        status.textContent = payload.data.length === 0
+            ? 'No recipes found.'
+            : `${payload.data.length} ${payload.data.length === 1 ? 'recipe' : 'recipes'} loaded.`;
+    } catch (error) {
+        body.replaceChildren();
+        status.textContent = 'Unable to load recipes. Please try Refresh recipes again.';
+        console.error('Failed to load recipes:', error);
+    } finally {
+        refresh.disabled = false;
+        table.setAttribute('aria-busy', 'false');
+    }
+}
+
 /*
  * These functions below are for various webpage functionalities. 
  * Each function serves to process data on the frontend:
@@ -203,6 +245,8 @@ async function countDemotable() {
 // Initializes the webpage functionalities.
 // Add or remove event listeners based on the desired functionalities.
 window.onload = function() {
+    fetchAndDisplayRecipes();
+    document.getElementById('refreshRecipes').addEventListener('click', fetchAndDisplayRecipes);
     fetchAndDisplayInventory();
     document.getElementById('refreshInventory').addEventListener('click', fetchAndDisplayInventory);
     checkDbConnection();
