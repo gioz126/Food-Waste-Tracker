@@ -26,6 +26,18 @@
 
     <section aria-labelledby="inventoryHeading">
         <h2 id="inventoryHeading">Current inventory</h2>
+        <form id="filterInventoryForm">
+            <fieldset id="filterFields">
+                <legend>Filter inventory</legend>
+                <div id="filterConditions"></div>
+                <p>
+                    <button id="addFilterCondition" type="button">Add condition</button>
+                    <button type="submit">Apply filter</button>
+                    <button id="clearFilter" type="button">Clear filter</button>
+                </p>
+            </fieldset>
+        </form>
+        <p id="filterStatus" role="status" aria-live="polite"></p>
         <button id="refreshInventory" type="button">Refresh inventory</button>
         <p id="inventoryStatus" role="status" aria-live="polite"></p>
         <div style="overflow-x: auto;">
@@ -38,11 +50,60 @@
                         <th scope="col">Unit</th>
                         <th scope="col">Storage location</th>
                         <th scope="col">Best-before date</th>
+                        <th scope="col">Actions</th>
                     </tr>
                 </thead>
                 <tbody id="inventoryBody"></tbody>
             </table>
         </div>
+        <div id="editBatchContainer" hidden>
+            <h3 id="editBatchHeading">Edit batch</h3>
+            <p>Batch ID: <strong id="editBatchId"></strong> | Remaining quantity: <strong id="editRemaining"></strong> (auto-calculated)</p>
+            <form id="editBatchForm">
+                <fieldset id="editBatchFields">
+                    <legend>Batch details</legend>
+                    <p><label for="editIngredient">Ingredient</label>
+                        <select id="editIngredient" required></select></p>
+                    <p><label for="editStorage">Storage location</label>
+                        <select id="editStorage" required></select></p>
+                    <p><label for="editQuantityAdded">Quantity added</label>
+                        <input id="editQuantityAdded" type="number" min="0.001" max="999999999.999" step="0.001" required></p>
+                    <p><label for="editBestBefore">Best-before date (optional)</label>
+                        <input id="editBestBefore" type="date" min="0001-01-01" max="9999-12-31"></p>
+                    <p><label for="editOpenedDate">Opened date (optional)</label>
+                        <input id="editOpenedDate" type="date" min="0001-01-01" max="9999-12-31"></p>
+                    <p><label for="editOpenedQuantity">Opened quantity (optional)</label>
+                        <input id="editOpenedQuantity" type="number" min="0" max="999999999.999" step="0.001"></p>
+                    <button type="submit">Save changes</button>
+                    <button id="cancelEditBatch" type="button">Cancel</button>
+                </fieldset>
+            </form>
+        </div>
+        <p id="editBatchStatus" role="status" aria-live="polite"></p>
+    </section>
+    <br><hr><br> <!-- ========================================================================= -->
+    <section aria-labelledby="addBatchHeading">
+        <h2 id="addBatchHeading">Add ingredient batch</h2>
+        <p>Choose a new batch number. Quantity uses the unit shown beside the ingredient.</p>
+        <button id="reloadBatchOptions" type="button">Reload choices</button>
+        <p id="batchOptionsStatus" role="status"></p>
+        <form id="addBatchForm">
+            <fieldset id="batchFields" disabled>
+                <legend>New batch details</legend>
+                <p><label for="batchId">Batch number</label>
+                    <input id="batchId" type="number" min="1" max="9007199254740991" step="1" required></p>
+                <p><label for="batchIngredient">Ingredient</label>
+                    <select id="batchIngredient" required></select></p>
+                <p><label for="batchStorage">Storage location</label>
+                    <select id="batchStorage" required></select></p>
+                <p><label for="batchQuantity">Quantity</label>
+                    <input id="batchQuantity" type="number" min="0.001" max="999999999.999" step="0.001" required></p>
+                <p><label for="batchBestBefore">Best-before date (optional)</label>
+                    <input id="batchBestBefore" type="date" min="0001-01-01" max="9999-12-31"></p>
+                <button type="submit">Add batch</button>
+            </fieldset>
+        </form>
+        <p id="addBatchStatus" role="status" aria-live="polite"></p>
     </section>
     <br><hr><br> <!-- ========================================================================= -->
     <section aria-labelledby="recipesHeading">
@@ -205,7 +266,7 @@
             <p id="addSessionRecipeStatus" role="status" aria-live="polite"></p>
         </div>
     </section>
-
+    <br><hr><br> <!-- ========================================================================= -->
     <!-- Waste & Analytics (Jefferson) -->
     <section aria-labelledby="wasteHeading">
         <h2 id="wasteHeading">Waste reports</h2>

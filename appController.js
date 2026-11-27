@@ -2,6 +2,7 @@ const express = require('express');
 const appService = require('./appService');
 
 const router = express.Router();
+const inventoryUserEmail = 'gio@example';
 
 // ----------------------------------------------------------
 // API endpoints
@@ -64,6 +65,62 @@ router.get('/count-demotable', async (req, res) => {
     }
 });
 
+function sendInventoryError(res, error) {
+    if (error.status === 400 || error.status === 404) {
+        return res.status(error.status).json({ error: error.message });
+    }
+    if (error.errorNum === 1) {
+        return res.status(409).json({ error: 'That batch ID already exists. Choose another ID.' });
+    }
+    if (error.errorNum === 2291) {
+        return res.status(400).json({ error: 'The ingredient or storage location does not exist.' });
+    }
+    if (error.errorNum >= 1800 && error.errorNum <= 1899) {
+        return res.status(400).json({ error: 'Please enter a valid date.' });
+    }
+    console.error('Inventory operation failed:', error);
+    return res.status(500).json({ error: 'Unable to complete the inventory request. Please try again.' });
+}
+
+router.get('/ingredients', async (req, res) => {
+    try {
+        res.json({ data: await appService.fetchIngredients() });
+    } catch (error) {
+        sendInventoryError(res, error);
+    }
+});
+
+router.get('/storage-locations', async (req, res) => {
+    try {
+        res.json({ data: await appService.fetchStorageLocations(inventoryUserEmail) });
+    } catch (error) {
+        sendInventoryError(res, error);
+    }
+});
+
+router.post('/inventory', async (req, res) => {
+    try {
+        const batch = await appService.insertIngredientBatch(inventoryUserEmail, req.body);
+        res.status(201).json({ success: true, message: 'Batch added successfully.', data: batch });
+    } catch (error) {
+        sendInventoryError(res, error);
+    }
+});
+
+router.patch('/inventory/:batchID', async (req, res) => {
+    const rawId = req.params.batchID;
+    const batchID = /^\d+$/.test(rawId) ? Number(rawId) : NaN;
+    if (!Number.isSafeInteger(batchID) || batchID <= 0) {
+        return res.status(400).json({ error: 'Batch ID must be a positive whole number.' });
+    }
+    try {
+        const batch = await appService.updateIngredientBatch(inventoryUserEmail, batchID, req.body);
+        res.json({ success: true, message: 'Batch updated successfully.', data: batch });
+    } catch (error) {
+        sendInventoryError(res, error);
+    }
+});
+
 router.get('/recipes', async (req, res) => {
     try {
         const recipes = await appService.fetchRecipesFromDb();
@@ -71,16 +128,6 @@ router.get('/recipes', async (req, res) => {
     } catch (error) {
         console.error('Failed to fetch recipes:', error);
         res.status(500).json({ error: 'Unable to load recipes.' });
-    }
-});
-
-router.get('/ingredients', async (req, res) => {
-    try {
-        const ingredients = await appService.fetchIngredientsFromDb();
-        res.json({ data: ingredients });
-    } catch (error) {
-        console.error('Failed to fetch ingredients:', error);
-        res.status(500).json({ error: 'Unable to load ingredients.' });
     }
 });
 
@@ -276,11 +323,21 @@ router.post('/cooking-sessions/:sessionID/recipes', async (req, res) => {
 router.get('/inventory', async (req, res) => {
     try {
         // Sample application user while developing the inventory page.
-        const inventory = await appService.fetchInventoryFromDb('gio@example');
+        const inventory = await appService.fetchInventoryFromDb(inventoryUserEmail);
         res.json({ data: inventory });
     } catch (error) {
         console.error('Failed to fetch inventory:', error);
         res.status(500).json({ error: 'Unable to load inventory.' });
+    }
+});
+
+router.post('/inventory/filter', async (req, res) => {
+    try {
+        const conditions = req.body && req.body.conditions;
+        const inventory = await appService.filterInventoryFromDb(inventoryUserEmail, conditions);
+        res.json({ data: inventory });
+    } catch (error) {
+        sendInventoryError(res, error);
     }
 });
 

@@ -78,27 +78,321 @@ async function testOracleConnection() {
 
 // Fetch inventory owned by the application user through their storage locations.
 async function fetchInventoryFromDb(email) {
+    return filterInventoryFromDb(email, []);
+}
+
+const FILTER_FIELDS = {
+    category: { column: 'i.category', type: 'text' },
+    ingredientName: { column: 'b.ingredientName', type: 'text' },
+    storageID: { column: 'b.storageID', type: 'int' },
+    remainingQuantity: { column: 'b.remainingQuantity', type: 'number' },
+    bestBeforeDate: { column: 'b.bestBeforeDate', type: 'date' }
+};
+
+const TEXT_OPERATORS = ['=', '!='];
+const RANGE_OPERATORS = ['=', '!=', '<', '<=', '>', '>='];
+
+async function filterInventoryFromDb(email, conditions = []) {
     if (typeof email !== 'string' || email.trim() === '') {
         throw new Error('An application user email is required to fetch inventory.');
     }
+    if (!Array.isArray(conditions)) {
+        throw batchInputError('Conditions must be an array.');
+    }
 
+    const binds = { email: email.trim() };
+    const parts = [];
+
+    for (let i = 0; i < conditions.length; i++) {
+        const cond = conditions[i];
+        if (!cond || typeof cond !== 'object' || Array.isArray(cond)) {
+            throw batchInputError('Each filter condition must be an object.');
+        }
+        if (!Object.hasOwn(FILTER_FIELDS, cond.field)) {
+            throw batchInputError(`Unsupported filter field: ${cond.field}.`);
+        }
+
+        const { column, type } = FILTER_FIELDS[cond.field];
+        const allowedOps = (type === 'number' || type === 'date') ? RANGE_OPERATORS : TEXT_OPERATORS;
+        if (!allowedOps.includes(cond.operator)) {
+            throw batchInputError(`Unsupported operator "${cond.operator}" for ${cond.field}.`);
+        }
+
+        let bindValue;
+        if (type === 'text') {
+            if (typeof cond.value !== 'string' || !cond.value.trim() || cond.value.trim().length > 100) {
+                throw batchInputError(`Enter a valid text value for ${cond.field}.`);
+            }
+            bindValue = cond.value.trim();
+        } else if (type === 'int') {
+            if (!Number.isSafeInteger(cond.value) || cond.value <= 0) {
+                throw batchInputError('Storage ID must be a positive whole number.');
+            }
+            bindValue = cond.value;
+        } else if (type === 'number') {
+            if (!isValidQuantity(cond.value, true)) {
+                throw batchInputError('Remaining quantity must be between 0 and 999999999.999, with at most three decimal places.');
+            }
+            bindValue = cond.value;
+        } else if (type === 'date') {
+            if (!isValidDateString(cond.value)) {
+                throw batchInputError('Date filter must use YYYY-MM-DD.');
+            }
+            bindValue = cond.value;
+        }
+
+        const bindName = `v${i}`;
+        binds[bindName] = bindValue;
+        const rhs = type === 'date' ? `TO_DATE(:${bindName}, 'FXYYYY-MM-DD')` : `:${bindName}`;
+        const clause = `${column} ${cond.operator} ${rhs}`;
+
+        if (i === 0) {
+            parts.push(clause);
+        } else {
+            if (cond.connector !== 'AND' && cond.connector !== 'OR') {
+                throw batchInputError('Connector between conditions must be AND or OR.');
+            }
+            parts.push(`${cond.connector} ${clause}`);
+        }
+    }
+
+    const filterSql = parts.length > 0 ? ` AND (${parts.join(' ')})` : '';
     return await withOracleDB(async (connection) => {
         const result = await connection.execute(
             `SELECT b.batchID AS "batchID",
                     i.ingredientName AS "ingredientName",
+                    i.category AS "category",
+                    b.quantityAdded AS "quantityAdded",
                     b.remainingQuantity AS "remainingQuantity",
                     i.baseUnit AS "baseUnit",
+                    b.storageID AS "storageID",
                     s.locationName AS "locationName",
-                    TO_CHAR(b.bestBeforeDate, 'YYYY-MM-DD') AS "bestBeforeDate"
+                    TO_CHAR(b.bestBeforeDate, 'YYYY-MM-DD') AS "bestBeforeDate",
+                    TO_CHAR(b.openedDate, 'YYYY-MM-DD') AS "openedDate",
+                    b.openedQuantity AS "openedQuantity"
              FROM IngredientBatch b
              JOIN Ingredient i ON i.ingredientName = b.ingredientName
              JOIN StorageLocation s ON s.storageID = b.storageID
-             WHERE s.email = :email
+             WHERE s.email = :email${filterSql}
              ORDER BY b.bestBeforeDate NULLS LAST, b.batchID`,
-            { email: email.trim() },
+            binds,
             { outFormat: oracledb.OUT_FORMAT_OBJECT }
         );
         return result.rows;
+    });
+}
+
+function batchInputError(message, status = 400) {
+    const error = new Error(message);
+    error.status = status;
+    return error;
+}
+
+const EDITABLE_BATCH_FIELDS = {
+    ingredientName: 'ingredientName = :ingredientName',
+    storageID: 'storageID = :storageID',
+    quantityAdded: 'quantityAdded = :quantityAdded',
+    bestBeforeDate: "bestBeforeDate = TO_DATE(:bestBeforeDate, 'FXYYYY-MM-DD')",
+    openedDate: "openedDate = TO_DATE(:openedDate, 'FXYYYY-MM-DD')",
+    openedQuantity: 'openedQuantity = :openedQuantity'
+};
+
+function isValidQuantity(value, allowZero = false) {
+    return typeof value === 'number' && Number.isFinite(value) &&
+        (allowZero ? value >= 0 : value > 0) &&
+        value <= 999999999.999 &&
+        Math.abs(value * 1000 - Math.round(value * 1000)) <= 0.0001;
+}
+
+function isValidDateString(value) {
+    return typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value);
+}
+
+async function fetchIngredients() {
+    return getRows(`SELECT ingredientName AS "ingredientName", category AS "category",
+                          baseUnit AS "baseUnit" FROM Ingredient ORDER BY ingredientName`);
+}
+
+async function fetchStorageLocations(email) {
+    return getRows(`SELECT storageID AS "storageID", locationName AS "locationName",
+                          description AS "description" FROM StorageLocation
+                   WHERE email = :email ORDER BY locationName, storageID`, { email });
+}
+
+async function insertIngredientBatch(email, input = {}) {
+    const { batchID, storageID, quantityAdded, ingredientName, bestBeforeDate = null } = input || {};
+    if (!Number.isSafeInteger(batchID) || batchID <= 0 ||
+        !Number.isSafeInteger(storageID) || storageID <= 0) {
+        throw batchInputError('Batch ID and storage ID must be positive whole numbers.');
+    }
+    if (typeof quantityAdded !== 'number' || !Number.isFinite(quantityAdded) ||
+        quantityAdded <= 0 || quantityAdded > 999999999.999 ||
+        Math.abs(quantityAdded * 1000 - Math.round(quantityAdded * 1000)) > 0.0001) {
+        throw batchInputError('Enter a positive quantity up to 999999999.999, with at most three decimal places.');
+    }
+    if (typeof ingredientName !== 'string' || !ingredientName.trim() || ingredientName.length > 100) {
+        throw batchInputError('Please choose an ingredient.');
+    }
+    // Oracle checks whether this date exists (for example, rejecting February 30).
+    if (bestBeforeDate !== null && bestBeforeDate !== '' &&
+        (typeof bestBeforeDate !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(bestBeforeDate))) {
+        throw batchInputError('Best-before date must use YYYY-MM-DD.');
+    }
+
+    return withOracleDB(async (connection) => {
+        const storage = await connection.execute(
+            'SELECT storageID FROM StorageLocation WHERE storageID = :storageID AND email = :email',
+            { storageID, email });
+        if (storage.rows.length === 0) {
+            throw batchInputError('Choose an existing storage location belonging to the current user.');
+        }
+        await connection.execute(
+            `INSERT INTO IngredientBatch
+                (batchID, quantityAdded, bestBeforeDate, remainingQuantity, ingredientName, storageID)
+             VALUES (:batchID, :quantityAdded, TO_DATE(:bestBeforeDate, 'FXYYYY-MM-DD'),
+                     :quantityAdded, :ingredientName, :storageID)`,
+            { batchID, quantityAdded, bestBeforeDate, ingredientName: ingredientName.trim(), storageID },
+            { autoCommit: true });
+        return { batchID };
+    });
+}
+
+async function updateIngredientBatch(email, batchID, changes) {
+    if (typeof email !== 'string' || !email.trim()) {
+        throw new Error('An application user email is required to update inventory.');
+    }
+    if (!Number.isSafeInteger(batchID) || batchID <= 0) {
+        throw batchInputError('Batch ID must be a positive whole number.');
+    }
+    if (!changes || typeof changes !== 'object' || Array.isArray(changes)) {
+        throw batchInputError('Provide a JSON object of fields to update.');
+    }
+
+    const keys = Object.keys(changes);
+    if (keys.length === 0) {
+        throw batchInputError('Provide at least one field to update.');
+    }
+    if (Object.hasOwn(changes, 'batchID')) {
+        throw batchInputError('Batch ID cannot be changed.');
+    }
+    if (Object.hasOwn(changes, 'remainingQuantity')) {
+        throw batchInputError('Remaining quantity is calculated automatically and cannot be edited directly.');
+    }
+    const unknownKey = keys.find((key) => !Object.hasOwn(EDITABLE_BATCH_FIELDS, key));
+    if (unknownKey) {
+        throw batchInputError(`Unknown field: ${unknownKey}.`);
+    }
+
+    const values = {};
+    for (const key of keys) {
+        const value = changes[key];
+        if (key === 'ingredientName') {
+            if (typeof value !== 'string' || !value.trim() || value.trim().length > 100) {
+                throw batchInputError('Please choose an ingredient.');
+            }
+            values.ingredientName = value.trim();
+        } else if (key === 'storageID') {
+            if (!Number.isSafeInteger(value) || value <= 0) {
+                throw batchInputError('Storage ID must be a positive whole number.');
+            }
+            values.storageID = value;
+        } else if (key === 'quantityAdded') {
+            if (!isValidQuantity(value)) {
+                throw batchInputError('Quantity added must be a positive number up to 999999999.999, with at most three decimal places.');
+            }
+            values.quantityAdded = value;
+        } else if (key === 'openedQuantity') {
+            if (value !== null && !isValidQuantity(value, true)) {
+                throw batchInputError('Opened quantity must be null or between 0 and 999999999.999, with at most three decimal places.');
+            }
+            values.openedQuantity = value;
+        } else if (key === 'bestBeforeDate' || key === 'openedDate') {
+            if (value !== null && !isValidDateString(value)) {
+                throw batchInputError('Dates must be null or use YYYY-MM-DD.');
+            }
+            values[key] = value;
+        }
+    }
+
+    const userEmail = email.trim();
+    return withOracleDB(async (connection) => {
+        try {
+            const existing = await connection.execute(
+                `SELECT b.quantityAdded AS "quantityAdded",
+                        b.openedQuantity AS "openedQuantity"
+                 FROM IngredientBatch b
+                 JOIN StorageLocation s ON s.storageID = b.storageID
+                 WHERE b.batchID = :batchID AND s.email = :email
+                 FOR UPDATE OF b.batchID`,
+                { batchID, email: userEmail },
+                { outFormat: oracledb.OUT_FORMAT_OBJECT }
+            );
+            if (existing.rows.length === 0) {
+                throw batchInputError('Batch not found.', 404);
+            }
+
+            const current = existing.rows[0];
+            const nextQuantityAdded = 'quantityAdded' in values ? values.quantityAdded : current.quantityAdded;
+            const nextOpened = 'openedQuantity' in values ? values.openedQuantity : (current.openedQuantity ?? null);
+
+            if (nextOpened !== null && nextOpened > nextQuantityAdded) {
+                throw batchInputError('Opened quantity cannot exceed quantity added.');
+            }
+
+            const setClauses = keys.map((key) => EDITABLE_BATCH_FIELDS[key]);
+            if ('quantityAdded' in values) {
+                const consumed = await connection.execute(
+                    `SELECT SUM(quantityUsed) AS "used" FROM Consumes WHERE batchID = :batchID`,
+                    { batchID },
+                    { outFormat: oracledb.OUT_FORMAT_OBJECT }
+                );
+                const discarded = await connection.execute(
+                    `SELECT SUM(quantityDiscarded) AS "wasted" FROM WasteEvent WHERE batchID = :batchID`,
+                    { batchID },
+                    { outFormat: oracledb.OUT_FORMAT_OBJECT }
+                );
+                const used = consumed.rows[0].used ?? 0;
+                const wasted = discarded.rows[0].wasted ?? 0;
+                const computedRemaining = Math.round((values.quantityAdded - used - wasted) * 1000) / 1000;
+                if (computedRemaining < 0) {
+                    throw batchInputError(
+                        `Quantity added cannot be less than recorded consumption and waste (${(used + wasted).toFixed(3)}).`
+                    );
+                }
+                setClauses.push('remainingQuantity = :remainingQuantity');
+                values.remainingQuantity = computedRemaining;
+            }
+
+            if ('storageID' in values) {
+                const storage = await connection.execute(
+                    'SELECT storageID FROM StorageLocation WHERE storageID = :storageID AND email = :email',
+                    { storageID: values.storageID, email: userEmail }
+                );
+                if (storage.rows.length === 0) {
+                    throw batchInputError('Choose an existing storage location belonging to the current user.');
+                }
+            }
+
+            if ('ingredientName' in values) {
+                const ingredient = await connection.execute(
+                    'SELECT ingredientName FROM Ingredient WHERE ingredientName = :ingredientName',
+                    { ingredientName: values.ingredientName }
+                );
+                if (ingredient.rows.length === 0) {
+                    throw batchInputError('Choose an existing ingredient.');
+                }
+            }
+
+            await connection.execute(
+                `UPDATE IngredientBatch SET ${setClauses.join(', ')} WHERE batchID = :batchID`,
+                { ...values, batchID }
+            );
+            await connection.commit();
+            return { batchID };
+        } catch (err) {
+            await connection.rollback().catch(() => {});
+            throw err;
+        }
     });
 }
 
@@ -424,10 +718,15 @@ async function commonReasons() {
 }
 
 module.exports = {
+    fetchIngredients,
+    fetchStorageLocations,
+    insertIngredientBatch,
+    updateIngredientBatch,
     wasteByCategory,
     repeatWaste,
     commonReasons,
     fetchInventoryFromDb,
+    filterInventoryFromDb,
     fetchRecipesFromDb,
     fetchIngredientsFromDb,
     fetchRecipesByIngredientFromDb,
