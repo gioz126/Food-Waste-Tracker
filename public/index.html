@@ -45,6 +45,139 @@
         </div>
     </section>
     <br><hr><br> <!-- ========================================================================= -->
+    <section aria-labelledby="recipesHeading">
+        <h2 id="recipesHeading">Recipes</h2>
+        <button id="refreshRecipes" type="button">Refresh recipes</button>
+        <p id="recipesStatus" role="status" aria-live="polite"></p>
+        <div style="overflow-x: auto;">
+            <table id="recipesTable" border="1" aria-describedby="recipesStatus">
+                <thead>
+                    <tr>
+                        <th scope="col">Recipe ID</th>
+                        <th scope="col">Title</th>
+                        <th scope="col">Base servings</th>
+                        <th scope="col">Preparation time (minutes)</th>
+                        <th scope="col">Ingredients</th>
+                        <th scope="col">Steps</th>
+                        <th scope="col">Tools</th>
+                    </tr>
+                </thead>
+                <tbody id="recipesBody"></tbody>
+            </table>
+        </div>
+        <h3 id="recipeIngredientsHeading">Recipe ingredients</h3>
+        <p id="recipeIngredientsStatus" role="status" aria-live="polite">Select View ingredients for a recipe.</p>
+        <div style="overflow-x: auto;">
+            <table id="recipeIngredientsTable" border="1" aria-labelledby="recipeIngredientsHeading"
+                   aria-describedby="recipeIngredientsStatus">
+                <thead>
+                    <tr>
+                        <th scope="col">Ingredient</th>
+                        <th scope="col">Quantity required</th>
+                        <th scope="col">Unit</th>
+                    </tr>
+                </thead>
+                <tbody id="recipeIngredientsBody"></tbody>
+            </table>
+        </div>
+        <h3 id="recipeStepsHeading">Recipe steps</h3>
+        <p id="recipeStepsStatus" role="status" aria-live="polite">Select View steps for a recipe.</p>
+        <div style="overflow-x: auto;">
+            <table id="recipeStepsTable" border="1" aria-labelledby="recipeStepsHeading"
+                   aria-describedby="recipeStepsStatus">
+                <thead>
+                    <tr>
+                        <th scope="col">Step number</th>
+                        <th scope="col">Instruction</th>
+                        <th scope="col">Duration (minutes)</th>
+                    </tr>
+                </thead>
+                <tbody id="recipeStepsBody"></tbody>
+            </table>
+        </div>
+        <h3 id="recipeToolsHeading">Recipe tools</h3>
+        <p id="recipeToolsStatus" role="status" aria-live="polite">Select View tools for a recipe.</p>
+        <div style="overflow-x: auto;">
+            <table id="recipeToolsTable" border="1" aria-labelledby="recipeToolsHeading"
+                   aria-describedby="recipeToolsStatus">
+                <thead>
+                    <tr>
+                        <th scope="col">Tool ID</th>
+                        <th scope="col">Tool name</th>
+                        <th scope="col">Description</th>
+                    </tr>
+                </thead>
+                <tbody id="recipeToolsBody"></tbody>
+            </table>
+        </div>
+    </section>
+
+    <section aria-labelledby="cookingSessionsHeading">
+        <h2 id="cookingSessionsHeading">Cooking sessions</h2>
+        <h3>Create a cooking session</h3>
+        <form id="createCookingSession">
+            <label for="sessionId">Session ID (a new positive whole number)</label>
+            <input id="sessionId" type="number" min="1" max="9007199254740991" step="1" required>
+            <br>
+            <label for="sessionCookedAt">Cooked at (YYYY-MM-DD HH:mm)</label>
+            <input id="sessionCookedAt" type="text" placeholder="YYYY-MM-DD HH:mm"
+                   pattern="[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}" maxlength="16"
+                   title="Use YYYY-MM-DD HH:mm in 24-hour time, for example 2026-11-26 18:30." required>
+            <br>
+            <label for="sessionEmail">Existing user email</label>
+            <input id="sessionEmail" type="text" maxlength="254" required>
+            <br>
+            <label for="sessionNotes">Notes (optional)</label>
+            <textarea id="sessionNotes" maxlength="4000"></textarea>
+            <br>
+            <button id="saveCookingSession" type="submit">Save cooking session</button>
+        </form>
+        <p id="createCookingSessionStatus" role="status" aria-live="polite"></p>
+        <h3>Cooking history</h3>
+        <button id="refreshCookingSessions" type="button">Refresh cooking sessions</button>
+        <p id="cookingSessionsStatus" role="status" aria-live="polite"></p>
+        <div style="overflow-x: auto;">
+            <table id="cookingSessionsTable" border="1" aria-describedby="cookingSessionsStatus">
+                <thead>
+                    <tr>
+                        <th scope="col">Session ID</th>
+                        <th scope="col">Cooked at</th>
+                        <th scope="col">User email</th>
+                        <th scope="col">Notes</th>
+                        <th scope="col">Prepared recipes</th>
+                    </tr>
+                </thead>
+                <tbody id="cookingSessionsBody"></tbody>
+            </table>
+        </div>
+        <div id="sessionRecipesPanel" hidden>
+            <h3 id="sessionRecipesHeading">Prepared recipes</h3>
+            <button id="refreshSessionRecipes" type="button">Refresh prepared recipes</button>
+            <p id="sessionRecipesStatus" role="status" aria-live="polite"></p>
+            <table id="sessionRecipesTable" border="1" aria-describedby="sessionRecipesStatus">
+                <thead>
+                    <tr>
+                        <th scope="col">Recipe ID</th>
+                        <th scope="col">Title</th>
+                        <th scope="col">Servings prepared</th>
+                    </tr>
+                </thead>
+                <tbody id="sessionRecipesBody"></tbody>
+            </table>
+            <h4>Add a prepared recipe</h4>
+            <form id="addSessionRecipe">
+                <label for="preparedRecipeId">Recipe</label>
+                <select id="preparedRecipeId" required>
+                    <option value="">Select a recipe</option>
+                </select>
+                <label for="preparedServings">Servings prepared</label>
+                <input id="preparedServings" type="number" min="1" max="9007199254740991" step="1" required>
+                <button id="saveSessionRecipe" type="submit">Add recipe</button>
+            </form>
+            <p id="addSessionRecipeStatus" role="status" aria-live="polite"></p>
+        </div>
+    </section>
+
     <!-- Waste & Analytics (Jefferson) -->
     <section aria-labelledby="wasteHeading">
         <h2 id="wasteHeading">Waste reports</h2>
