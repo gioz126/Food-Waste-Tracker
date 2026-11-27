@@ -168,7 +168,66 @@ async function countDemotable() {
     });
 }
 
+// ----------------------------------------------------------
+// Waste & Analytics (Jefferson)
+
+async function getRows(sql, binds = {}) {
+    return await withOracleDB(async (connection) => {
+        const result = await connection.execute(sql, binds, { outFormat: oracledb.OUT_FORMAT_OBJECT });
+        return result.rows;
+    });
+}
+
+// Query 7: aggregation with GROUP BY
+async function wasteByCategory() {
+    return getRows(
+        `SELECT i.category AS "category",
+                i.baseUnit AS "unit",
+                COUNT(*) AS "times",
+                SUM(w.quantityDiscarded) AS "total"
+         FROM WasteEvent w
+         JOIN IngredientBatch b ON b.batchID = w.batchID
+         JOIN Ingredient i ON i.ingredientName = b.ingredientName
+         GROUP BY i.category, i.baseUnit
+         ORDER BY SUM(w.quantityDiscarded) DESC, i.category`
+    );
+}
+
+// Query 8: aggregation with HAVING
+async function repeatWaste(min) {
+    return getRows(
+        `SELECT b.ingredientName AS "name",
+                COUNT(*) AS "times",
+                TO_CHAR(MAX(w.discardedDate), 'YYYY-MM-DD') AS "lastDate"
+         FROM WasteEvent w
+         JOIN IngredientBatch b ON b.batchID = w.batchID
+         GROUP BY b.ingredientName
+         HAVING COUNT(*) >= :minTimes
+         ORDER BY COUNT(*) DESC, b.ingredientName`,
+        { minTimes: min }
+    );
+}
+
+// Query 9: nested aggregation with GROUP BY
+async function commonReasons() {
+    return getRows(
+        `SELECT reason AS "reason",
+                COUNT(*) AS "times"
+         FROM WasteEvent
+         WHERE reason IS NOT NULL
+         GROUP BY reason
+         HAVING COUNT(*) > (SELECT AVG(COUNT(*))
+                            FROM WasteEvent
+                            WHERE reason IS NOT NULL
+                            GROUP BY reason)
+         ORDER BY COUNT(*) DESC, reason`
+    );
+}
+
 module.exports = {
+    wasteByCategory,
+    repeatWaste,
+    commonReasons,
     fetchInventoryFromDb,
     testOracleConnection,
     fetchDemotableFromDb,

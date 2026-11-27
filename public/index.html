@@ -44,7 +44,59 @@
             </table>
         </div>
     </section>
+    <br><hr><br> <!-- ========================================================================= -->
+    <!-- Waste & Analytics (Jefferson) -->
+    <section aria-labelledby="wasteHeading">
+        <h2 id="wasteHeading">Waste reports</h2>
 
+        <h3>Total waste by food category</h3>
+        <button id="categoryButton" type="button">Show totals</button>
+        <p id="categoryStatus" role="status"></p>
+        <table id="categoryTable" border="1" hidden>
+            <thead>
+                <tr>
+                    <th scope="col">Category</th>
+                    <th scope="col">Unit</th>
+                    <th scope="col">Times wasted</th>
+                    <th scope="col">Total quantity wasted</th>
+                </tr>
+            </thead>
+            <tbody></tbody>
+        </table>
+
+        <h3>Ingredients thrown out often</h3>
+        <form id="repeatForm">
+            <label for="repeatMin">Thrown out at least this many times:</label>
+            <input id="repeatMin" type="number" min="1" max="1000" step="1" value="3" required>
+            <button type="submit">Show ingredients</button>
+        </form>
+        <p id="repeatStatus" role="status"></p>
+        <table id="repeatTable" border="1" hidden>
+            <thead>
+                <tr>
+                    <th scope="col">Ingredient</th>
+                    <th scope="col">Times wasted</th>
+                    <th scope="col">Last wasted on</th>
+                </tr>
+            </thead>
+            <tbody></tbody>
+        </table>
+
+        <h3>Most common reasons for waste</h3>
+        <p>Reasons that happen more often than the average reason.</p>
+        <button id="reasonButton" type="button">Show reasons</button>
+        <p id="reasonStatus" role="status"></p>
+        <table id="reasonTable" border="1" hidden>
+            <thead>
+                <tr>
+                    <th scope="col">Reason</th>
+                    <th scope="col">Times recorded</th>
+                </tr>
+            </thead>
+            <tbody></tbody>
+        </table>
+    </section>
+    <br><hr><br> <!-- ========================================================================= -->
     <!-- Show 'Demotable'. 
         Data will be fetched and inserted here dynamically using JavaScript. -->
     <h2>Show Demotable</h2>
