@@ -89,7 +89,7 @@ const FILTER_FIELDS = {
     bestBeforeDate: { column: 'b.bestBeforeDate', type: 'date' }
 };
 
-const TEXT_OPERATORS = ['=', '!='];
+const TEXT_OPERATORS = ['=', '<>'];
 const RANGE_OPERATORS = ['=', '!=', '<', '<=', '>', '>='];
 
 async function filterInventoryFromDb(email, conditions = []) {
