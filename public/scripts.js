@@ -75,6 +75,11 @@ async function fetchAndDisplayRecipes() {
             button.textContent = 'View ingredients';
             button.addEventListener('click', () => fetchAndDisplayRecipeIngredients(recipe));
             row.insertCell().appendChild(button);
+            const stepsButton = document.createElement('button');
+            stepsButton.type = 'button';
+            stepsButton.textContent = 'View steps';
+            stepsButton.addEventListener('click', () => fetchAndDisplayRecipeSteps(recipe));
+            row.insertCell().appendChild(stepsButton);
         }
         status.textContent = payload.data.length === 0
             ? 'No recipes found.'
@@ -130,6 +135,52 @@ async function fetchAndDisplayRecipeIngredients(recipe) {
         console.error('Failed to load recipe ingredients:', error);
     } finally {
         if (request === recipeIngredientsRequest) {
+            table.setAttribute('aria-busy', 'false');
+        }
+    }
+}
+
+let recipeStepsRequest = 0;
+
+async function fetchAndDisplayRecipeSteps(recipe) {
+    const request = ++recipeStepsRequest;
+    const table = document.getElementById('recipeStepsTable');
+    const body = document.getElementById('recipeStepsBody');
+    const status = document.getElementById('recipeStepsStatus');
+    const heading = document.getElementById('recipeStepsHeading');
+
+    heading.textContent = `Steps for ${recipe.title ?? recipe.recipeID}`;
+    body.replaceChildren();
+    table.setAttribute('aria-busy', 'true');
+    status.textContent = 'Loading steps…';
+
+    try {
+        const response = await fetch(`/recipes/${encodeURIComponent(recipe.recipeID)}/steps`);
+        if (!response.ok) {
+            throw new Error('Recipe steps request failed.');
+        }
+        const payload = await response.json();
+        if (!Array.isArray(payload.data)) {
+            throw new Error('Invalid recipe steps response.');
+        }
+        if (request !== recipeStepsRequest) return;
+
+        for (const step of payload.data) {
+            const row = body.insertRow();
+            for (const field of ['stepNumber', 'instructionText', 'durationMinutes']) {
+                row.insertCell().textContent = step[field] ?? '—';
+            }
+        }
+        status.textContent = payload.data.length === 0
+            ? 'No steps recorded for this recipe.'
+            : `${payload.data.length} ${payload.data.length === 1 ? 'step' : 'steps'} loaded.`;
+    } catch (error) {
+        if (request !== recipeStepsRequest) return;
+        body.replaceChildren();
+        status.textContent = 'Unable to load steps. Please click View steps to try again.';
+        console.error('Failed to load recipe steps:', error);
+    } finally {
+        if (request === recipeStepsRequest) {
             table.setAttribute('aria-busy', 'false');
         }
     }

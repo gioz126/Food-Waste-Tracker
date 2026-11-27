@@ -133,6 +133,26 @@ async function fetchRecipeIngredientsFromDb(recipeID) {
     });
 }
 
+async function fetchRecipeStepsFromDb(recipeID) {
+    return withOracleDB(async (connection) => {
+        const result = await connection.execute(
+            `SELECT stepNumber AS "stepNumber",
+                    instructionText AS "instructionText",
+                    durationMinutes AS "durationMinutes"
+             FROM RecipeStep
+             WHERE recipeID = :recipeID
+             ORDER BY stepNumber`,
+            { recipeID },
+            {
+                outFormat: oracledb.OUT_FORMAT_OBJECT,
+                // Read the CLOB as text before the database connection closes.
+                fetchInfo: { instructionText: { type: oracledb.STRING } }
+            }
+        );
+        return result.rows;
+    });
+}
+
 async function fetchDemotableFromDb() {
     return await withOracleDB(async (connection) => {
         const result = await connection.execute('SELECT * FROM DEMOTABLE');
@@ -203,6 +223,7 @@ module.exports = {
     fetchInventoryFromDb,
     fetchRecipesFromDb,
     fetchRecipeIngredientsFromDb,
+    fetchRecipeStepsFromDb,
     testOracleConnection,
     fetchDemotableFromDb,
     initiateDemotable, 

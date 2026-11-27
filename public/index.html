@@ -58,6 +58,7 @@
                         <th scope="col">Base servings</th>
                         <th scope="col">Preparation time (minutes)</th>
                         <th scope="col">Ingredients</th>
+                        <th scope="col">Steps</th>
                     </tr>
                 </thead>
                 <tbody id="recipesBody"></tbody>
@@ -76,6 +77,21 @@
                     </tr>
                 </thead>
                 <tbody id="recipeIngredientsBody"></tbody>
+            </table>
+        </div>
+        <h3 id="recipeStepsHeading">Recipe steps</h3>
+        <p id="recipeStepsStatus" role="status" aria-live="polite">Select View steps for a recipe.</p>
+        <div style="overflow-x: auto;">
+            <table id="recipeStepsTable" border="1" aria-labelledby="recipeStepsHeading"
+                   aria-describedby="recipeStepsStatus">
+                <thead>
+                    <tr>
+                        <th scope="col">Step number</th>
+                        <th scope="col">Instruction</th>
+                        <th scope="col">Duration (minutes)</th>
+                    </tr>
+                </thead>
+                <tbody id="recipeStepsBody"></tbody>
             </table>
         </div>
     </section>
