@@ -65,7 +65,6 @@ router.get('/count-demotable', async (req, res) => {
     }
 });
 
-
 function sendInventoryError(res, error) {
     if (error.status === 400 || error.status === 404) {
         return res.status(error.status).json({ error: error.message });
@@ -122,6 +121,205 @@ router.patch('/inventory/:batchID', async (req, res) => {
     }
 });
 
+router.get('/recipes', async (req, res) => {
+    try {
+        const recipes = await appService.fetchRecipesFromDb();
+        res.json({ data: recipes });
+    } catch (error) {
+        console.error('Failed to fetch recipes:', error);
+        res.status(500).json({ error: 'Unable to load recipes.' });
+    }
+});
+
+router.get('/recipes/by-ingredient', async (req, res) => {
+    const ingredientName = req.query.ingredient;
+    if (typeof ingredientName !== 'string' || ingredientName.trim() === '' || ingredientName.length > 100) {
+        return res.status(400).json({ error: 'Please select an ingredient (up to 100 characters).' });
+    }
+    try {
+        const recipes = await appService.fetchRecipesByIngredientFromDb(ingredientName);
+        res.json({ data: recipes });
+    } catch (error) {
+        console.error('Failed to fetch recipes by ingredient:', error);
+        res.status(500).json({ error: 'Unable to search recipes by ingredient.' });
+    }
+});
+
+router.get('/recipes/projection', async (req, res) => {
+    const allowed = ['recipeID', 'title', 'baseServings', 'preparationMinutes'];
+    const columns = typeof req.query.columns === 'string' ? req.query.columns.split(',') : [];
+    const ingredient = req.query.ingredient;
+    if (columns.length === 0 || new Set(columns).size !== columns.length || !columns.every(column => allowed.includes(column))) {
+        return res.status(400).json({ error: 'Select at least one valid recipe column.' });
+    }
+    if (ingredient !== undefined && (typeof ingredient !== 'string' || ingredient.trim() === '' || ingredient.length > 100)) {
+        return res.status(400).json({ error: 'Please select a valid ingredient.' });
+    }
+    try {
+        const recipes = await appService.fetchRecipeProjectionFromDb(columns, ingredient);
+        res.json({ data: recipes });
+    } catch (error) {
+        console.error('Failed to project recipe columns:', error);
+        res.status(500).json({ error: 'Unable to load selected recipe columns.' });
+    }
+});
+
+router.delete('/recipes/:recipeID', async (req, res) => {
+    const recipeID = Number(req.params.recipeID);
+    if (!/^-?\d+$/.test(req.params.recipeID) || !Number.isSafeInteger(recipeID)) {
+        return res.status(400).json({ error: 'Recipe ID must be an integer.' });
+    }
+    try {
+        const deleted = await appService.deleteRecipeFromDb(recipeID);
+        if (!deleted) {
+            return res.status(404).json({ error: 'That recipe no longer exists. Please refresh recipes.' });
+        }
+        res.json({ success: true });
+    } catch (error) {
+        if (error.errorNum === 2292) {
+            return res.status(409).json({ error: 'This recipe is still referenced by other records and cannot be deleted.' });
+        }
+        console.error('Failed to delete recipe:', error);
+        res.status(500).json({ error: 'Unable to delete recipe. Please try again.' });
+    }
+});
+
+router.get('/recipes/:recipeID/ingredients', async (req, res) => {
+    const recipeID = Number(req.params.recipeID);
+    if (!Number.isSafeInteger(recipeID)) {
+        return res.status(400).json({ error: 'Recipe ID must be an integer.' });
+    }
+
+    try {
+        const ingredients = await appService.fetchRecipeIngredientsFromDb(recipeID);
+        res.json({ data: ingredients });
+    } catch (error) {
+        console.error('Failed to fetch recipe ingredients:', error);
+        res.status(500).json({ error: 'Unable to load recipe ingredients.' });
+    }
+});
+
+router.get('/recipes/:recipeID/steps', async (req, res) => {
+    const recipeID = Number(req.params.recipeID);
+    if (!Number.isSafeInteger(recipeID)) {
+        return res.status(400).json({ error: 'Recipe ID must be an integer.' });
+    }
+
+    try {
+        const steps = await appService.fetchRecipeStepsFromDb(recipeID);
+        res.json({ data: steps });
+    } catch (error) {
+        console.error('Failed to fetch recipe steps:', error);
+        res.status(500).json({ error: 'Unable to load recipe steps.' });
+    }
+});
+
+router.get('/recipes/:recipeID/tools', async (req, res) => {
+    const recipeID = Number(req.params.recipeID);
+    if (!Number.isSafeInteger(recipeID)) {
+        return res.status(400).json({ error: 'Recipe ID must be an integer.' });
+    }
+
+    try {
+        const tools = await appService.fetchRecipeToolsFromDb(recipeID);
+        res.json({ data: tools });
+    } catch (error) {
+        console.error('Failed to fetch recipe tools:', error);
+        res.status(500).json({ error: 'Unable to load recipe tools.' });
+    }
+});
+
+router.get('/users/cooked-selected-recipes', async (req, res) => {
+    const ids = typeof req.query.recipeIDs === 'string' ? req.query.recipeIDs.split(',') : [];
+    if (ids.length === 0 || ids.length > 1000 || ids.some(id => !/^-?\d+$/.test(id) || !Number.isSafeInteger(Number(id)))) {
+        return res.status(400).json({ error: 'Select at least one recipe (up to 1000).' });
+    }
+    const recipeIDs = [...new Set(ids.map(Number))];
+    await sendReport(res, () => appService.fetchUsersWhoCookedSelectedRecipes(recipeIDs));
+});
+
+router.get('/cooking-sessions', async (req, res) => {
+    try {
+        const sessions = await appService.fetchCookingSessionsFromDb();
+        res.json({ data: sessions });
+    } catch (error) {
+        console.error('Failed to fetch cooking sessions:', error);
+        res.status(500).json({ error: 'Unable to load cooking sessions.' });
+    }
+});
+
+router.post('/cooking-sessions', async (req, res) => {
+    const { sessionID, cookedAt, email, notes = '' } = req.body || {};
+    if (!Number.isSafeInteger(sessionID) || sessionID < 1) {
+        return res.status(400).json({ error: 'Session ID must be a positive whole number.' });
+    }
+    // Compare the parsed date to the input to reject dates such as February 30.
+    const date = typeof cookedAt === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(cookedAt)
+        ? new Date(`${cookedAt}:00Z`) : new Date(NaN);
+    if (Number.isNaN(date.getTime()) || cookedAt.startsWith('0000') ||
+        date.toISOString().slice(0, 16) !== cookedAt) {
+        return res.status(400).json({ error: 'Please enter a valid cooking date and time.' });
+    }
+    if (typeof email !== 'string' || email.trim() === '' || email.trim().length > 254) {
+        return res.status(400).json({ error: 'Please enter an existing user email (up to 254 characters).' });
+    }
+    if (typeof notes !== 'string' || notes.length > 4000) {
+        return res.status(400).json({ error: 'Notes must be text up to 4000 characters.' });
+    }
+
+    try {
+        await appService.createCookingSession(sessionID, cookedAt, email.trim(), notes);
+        res.status(201).json({ success: true });
+    } catch (error) {
+        if (error.errorNum === 1) {
+            return res.status(409).json({ error: 'That session ID already exists. Please choose another.' });
+        }
+        if (error.errorNum === 2291) {
+            return res.status(400).json({ error: 'That user email does not exist.' });
+        }
+        console.error('Failed to create cooking session:', error);
+        res.status(500).json({ error: 'Unable to save cooking session. Please try again.' });
+    }
+});
+
+router.get('/cooking-sessions/:sessionID/recipes', async (req, res) => {
+    const sessionID = Number(req.params.sessionID);
+    if (!Number.isSafeInteger(sessionID)) {
+        return res.status(400).json({ error: 'Session ID must be an integer.' });
+    }
+    try {
+        const recipes = await appService.fetchSessionRecipesFromDb(sessionID);
+        res.json({ data: recipes });
+    } catch (error) {
+        console.error('Failed to fetch session recipes:', error);
+        res.status(500).json({ error: 'Unable to load recipes for this session.' });
+    }
+});
+
+router.post('/cooking-sessions/:sessionID/recipes', async (req, res) => {
+    const sessionID = Number(req.params.sessionID);
+    const { recipeID, servingsPrepared } = req.body || {};
+    if (!Number.isSafeInteger(sessionID) || !Number.isSafeInteger(recipeID)) {
+        return res.status(400).json({ error: 'Session ID and recipe ID must be integers.' });
+    }
+    if (!Number.isSafeInteger(servingsPrepared) || servingsPrepared < 1) {
+        return res.status(400).json({ error: 'Servings must be a positive whole number.' });
+    }
+    try {
+        await appService.addSessionRecipe(sessionID, recipeID, servingsPrepared);
+        res.status(201).json({ success: true });
+    } catch (error) {
+        if (error.errorNum === 1) {
+            return res.status(409).json({ error: 'This recipe is already recorded for this session.' });
+        }
+        if (error.errorNum === 2291) {
+            return res.status(400).json({ error: 'The session or recipe no longer exists. Please refresh.' });
+        }
+        console.error('Failed to add session recipe:', error);
+        res.status(500).json({ error: 'Unable to save the prepared recipe. Please try again.' });
+    }
+});
+
 router.get('/inventory', async (req, res) => {
     try {
         // Sample application user while developing the inventory page.
@@ -152,7 +350,7 @@ async function sendReport(res, getData) {
         const rows = await getData();
         res.json({ data: rows });
     } catch (error) {
-        console.error('Failed to load waste report:', error);
+        console.error('Failed to load report:', error);
         res.status(500).json({ error: 'Unable to load the report. Please try again.' });
     }
 }

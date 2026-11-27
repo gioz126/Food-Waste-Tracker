@@ -396,6 +396,205 @@ async function updateIngredientBatch(email, batchID, changes) {
     });
 }
 
+async function fetchRecipesFromDb() {
+    return withOracleDB(async (connection) => {
+        const result = await connection.execute(
+            `SELECT recipeID AS "recipeID", title AS "title",
+                    baseServings AS "baseServings", preparationMinutes AS "preparationMinutes"
+             FROM Recipe
+             ORDER BY recipeID`,
+            [],
+            { outFormat: oracledb.OUT_FORMAT_OBJECT }
+        );
+        return result.rows;
+    });
+}
+
+async function fetchIngredientsFromDb() {
+    return withOracleDB(async (connection) => {
+        const result = await connection.execute(
+            'SELECT ingredientName AS "ingredientName" FROM Ingredient ORDER BY ingredientName',
+            [],
+            { outFormat: oracledb.OUT_FORMAT_OBJECT }
+        );
+        return result.rows;
+    });
+}
+
+// Query: JOIN recipes by ingredient
+async function fetchRecipesByIngredientFromDb(ingredientName) {
+    return withOracleDB(async (connection) => {
+        const result = await connection.execute(
+            `SELECT r.recipeID AS "recipeID", r.title AS "title",
+                    r.baseServings AS "baseServings", r.preparationMinutes AS "preparationMinutes"
+             FROM Recipe r
+             JOIN Requires q ON q.recipeID = r.recipeID
+             WHERE q.ingredientName = :ingredientName
+             ORDER BY r.recipeID`,
+            { ingredientName },
+            { outFormat: oracledb.OUT_FORMAT_OBJECT }
+        );
+        return result.rows;
+    });
+}
+
+// Query: PROJECTION recipe columns
+async function fetchRecipeProjectionFromDb(columns, ingredientName) {
+    return withOracleDB(async (connection) => {
+        const result = await connection.execute(
+            `SELECT ${columns.map(column => `r.${column} AS "${column}"`).join(', ')}
+             FROM Recipe r
+             ${ingredientName ? 'JOIN Requires q ON q.recipeID = r.recipeID WHERE q.ingredientName = :ingredientName' : ''}
+             ORDER BY r.recipeID`,
+            ingredientName ? { ingredientName } : {},
+            { outFormat: oracledb.OUT_FORMAT_OBJECT }
+        );
+        return result.rows;
+    });
+}
+
+// Query: DIVISION users who cooked all selected recipes
+async function fetchUsersWhoCookedSelectedRecipes(recipeIDs) {
+    const binds = { recipeCount: recipeIDs.length };
+    const placeholders = recipeIDs.map((id, index) => {
+        binds[`recipe${index}`] = id;
+        return `:recipe${index}`;
+    }).join(', ');
+    return getRows(
+        `SELECT u.email AS "email", u.displayName AS "displayName"
+         FROM "User" u
+         JOIN CookingSession s ON s.email = u.email
+         JOIN Prepares p ON p.sessionID = s.sessionID
+         WHERE p.recipeID IN (${placeholders})
+         GROUP BY u.email, u.displayName
+         HAVING COUNT(DISTINCT p.recipeID) = :recipeCount
+         ORDER BY u.email`,
+        binds
+    );
+}
+
+// Query: DELETE recipe
+async function deleteRecipeFromDb(recipeID) {
+    return withOracleDB(async (connection) => {
+        const result = await connection.execute(
+            'DELETE FROM Recipe WHERE recipeID = :recipeID',
+            { recipeID },
+            { autoCommit: true }
+        );
+        return result.rowsAffected === 1;
+    });
+}
+
+async function fetchRecipeIngredientsFromDb(recipeID) {
+    return withOracleDB(async (connection) => {
+        const result = await connection.execute(
+            `SELECT r.ingredientName AS "ingredientName",
+                    r.quantityRequired AS "quantityRequired",
+                    i.baseUnit AS "baseUnit"
+             FROM Requires r
+             JOIN Ingredient i ON i.ingredientName = r.ingredientName
+             WHERE r.recipeID = :recipeID
+             ORDER BY r.ingredientName`,
+            { recipeID },
+            { outFormat: oracledb.OUT_FORMAT_OBJECT }
+        );
+        return result.rows;
+    });
+}
+
+async function fetchRecipeStepsFromDb(recipeID) {
+    return withOracleDB(async (connection) => {
+        const result = await connection.execute(
+            `SELECT stepNumber AS "stepNumber",
+                    instructionText AS "instructionText",
+                    durationMinutes AS "durationMinutes"
+             FROM RecipeStep
+             WHERE recipeID = :recipeID
+             ORDER BY stepNumber`,
+            { recipeID },
+            {
+                outFormat: oracledb.OUT_FORMAT_OBJECT,
+                // Read the CLOB as text before the database connection closes.
+                fetchInfo: { instructionText: { type: oracledb.STRING } }
+            }
+        );
+        return result.rows;
+    });
+}
+
+async function fetchRecipeToolsFromDb(recipeID) {
+    return withOracleDB(async (connection) => {
+        const result = await connection.execute(
+            `SELECT t.toolID AS "toolID", t.toolName AS "toolName",
+                    t.description AS "description"
+             FROM Uses u
+             JOIN CookingTool t ON t.toolID = u.toolID
+             WHERE u.recipeID = :recipeID
+             ORDER BY t.toolName, t.toolID`,
+            { recipeID },
+            { outFormat: oracledb.OUT_FORMAT_OBJECT }
+        );
+        return result.rows;
+    });
+}
+
+async function fetchCookingSessionsFromDb() {
+    return withOracleDB(async (connection) => {
+        const result = await connection.execute(
+            `SELECT sessionID AS "sessionID",
+                    TO_CHAR(cookedAt, 'YYYY-MM-DD HH24:MI:SS') AS "cookedAt",
+                    email AS "email", notes AS "notes"
+             FROM CookingSession
+             ORDER BY cookedAt DESC NULLS LAST, sessionID DESC`,
+            [],
+            {
+                outFormat: oracledb.OUT_FORMAT_OBJECT,
+                // Read the CLOB as text before the database connection closes.
+                fetchInfo: { notes: { type: oracledb.STRING } }
+            }
+        );
+        return result.rows;
+    });
+}
+
+async function createCookingSession(sessionID, cookedAt, email, notes) {
+    return withOracleDB(async (connection) => {
+        await connection.execute(
+            `INSERT INTO CookingSession (sessionID, cookedAt, email, notes)
+             VALUES (:sessionID, TO_TIMESTAMP(:cookedAt, 'YYYY-MM-DD"T"HH24:MI'), :email, :notes)`,
+            { sessionID, cookedAt, email, notes: notes || null },
+            { autoCommit: true }
+        );
+    });
+}
+
+async function fetchSessionRecipesFromDb(sessionID) {
+    return withOracleDB(async (connection) => {
+        const result = await connection.execute(
+            `SELECT r.recipeID AS "recipeID", r.title AS "title",
+                    p.servingsPrepared AS "servingsPrepared"
+             FROM Prepares p
+             JOIN Recipe r ON r.recipeID = p.recipeID
+             WHERE p.sessionID = :sessionID
+             ORDER BY r.recipeID`,
+            { sessionID },
+            { outFormat: oracledb.OUT_FORMAT_OBJECT }
+        );
+        return result.rows;
+    });
+}
+
+async function addSessionRecipe(sessionID, recipeID, servingsPrepared) {
+    return withOracleDB(async (connection) => {
+        await connection.execute(
+            `INSERT INTO Prepares (sessionID, recipeID, servingsPrepared)
+             VALUES (:sessionID, :recipeID, :servingsPrepared)`,
+            { sessionID, recipeID, servingsPrepared },
+            { autoCommit: true }
+        );
+    });
+}
+
 async function fetchDemotableFromDb() {
     return await withOracleDB(async (connection) => {
         const result = await connection.execute('SELECT * FROM DEMOTABLE');
@@ -528,6 +727,19 @@ module.exports = {
     commonReasons,
     fetchInventoryFromDb,
     filterInventoryFromDb,
+    fetchRecipesFromDb,
+    fetchIngredientsFromDb,
+    fetchRecipesByIngredientFromDb,
+    fetchRecipeProjectionFromDb,
+    fetchUsersWhoCookedSelectedRecipes,
+    deleteRecipeFromDb,
+    fetchRecipeIngredientsFromDb,
+    fetchRecipeStepsFromDb,
+    fetchRecipeToolsFromDb,
+    fetchCookingSessionsFromDb,
+    createCookingSession,
+    fetchSessionRecipesFromDb,
+    addSessionRecipe,
     testOracleConnection,
     fetchDemotableFromDb,
     initiateDemotable, 
