@@ -133,6 +133,16 @@ router.get('/inventory', async (req, res) => {
     }
 });
 
+router.post('/inventory/filter', async (req, res) => {
+    try {
+        const conditions = req.body && req.body.conditions;
+        const inventory = await appService.filterInventoryFromDb(inventoryUserEmail, conditions);
+        res.json({ data: inventory });
+    } catch (error) {
+        sendInventoryError(res, error);
+    }
+});
+
 
 // ----------------------------------------------------------
 // Waste & Analytics (Jefferson)

@@ -78,14 +78,90 @@ async function testOracleConnection() {
 
 // Fetch inventory owned by the application user through their storage locations.
 async function fetchInventoryFromDb(email) {
+    return filterInventoryFromDb(email, []);
+}
+
+const FILTER_FIELDS = {
+    category: { column: 'i.category', type: 'text' },
+    ingredientName: { column: 'b.ingredientName', type: 'text' },
+    storageID: { column: 'b.storageID', type: 'int' },
+    remainingQuantity: { column: 'b.remainingQuantity', type: 'number' },
+    bestBeforeDate: { column: 'b.bestBeforeDate', type: 'date' }
+};
+
+const TEXT_OPERATORS = ['=', '!='];
+const RANGE_OPERATORS = ['=', '!=', '<', '<=', '>', '>='];
+
+async function filterInventoryFromDb(email, conditions = []) {
     if (typeof email !== 'string' || email.trim() === '') {
         throw new Error('An application user email is required to fetch inventory.');
     }
+    if (!Array.isArray(conditions)) {
+        throw batchInputError('Conditions must be an array.');
+    }
 
+    const binds = { email: email.trim() };
+    const parts = [];
+
+    for (let i = 0; i < conditions.length; i++) {
+        const cond = conditions[i];
+        if (!cond || typeof cond !== 'object' || Array.isArray(cond)) {
+            throw batchInputError('Each filter condition must be an object.');
+        }
+        if (!Object.hasOwn(FILTER_FIELDS, cond.field)) {
+            throw batchInputError(`Unsupported filter field: ${cond.field}.`);
+        }
+
+        const { column, type } = FILTER_FIELDS[cond.field];
+        const allowedOps = (type === 'number' || type === 'date') ? RANGE_OPERATORS : TEXT_OPERATORS;
+        if (!allowedOps.includes(cond.operator)) {
+            throw batchInputError(`Unsupported operator "${cond.operator}" for ${cond.field}.`);
+        }
+
+        let bindValue;
+        if (type === 'text') {
+            if (typeof cond.value !== 'string' || !cond.value.trim() || cond.value.trim().length > 100) {
+                throw batchInputError(`Enter a valid text value for ${cond.field}.`);
+            }
+            bindValue = cond.value.trim();
+        } else if (type === 'int') {
+            if (!Number.isSafeInteger(cond.value) || cond.value <= 0) {
+                throw batchInputError('Storage ID must be a positive whole number.');
+            }
+            bindValue = cond.value;
+        } else if (type === 'number') {
+            if (!isValidQuantity(cond.value, true)) {
+                throw batchInputError('Remaining quantity must be between 0 and 999999999.999, with at most three decimal places.');
+            }
+            bindValue = cond.value;
+        } else if (type === 'date') {
+            if (!isValidDateString(cond.value)) {
+                throw batchInputError('Date filter must use YYYY-MM-DD.');
+            }
+            bindValue = cond.value;
+        }
+
+        const bindName = `v${i}`;
+        binds[bindName] = bindValue;
+        const rhs = type === 'date' ? `TO_DATE(:${bindName}, 'FXYYYY-MM-DD')` : `:${bindName}`;
+        const clause = `${column} ${cond.operator} ${rhs}`;
+
+        if (i === 0) {
+            parts.push(clause);
+        } else {
+            if (cond.connector !== 'AND' && cond.connector !== 'OR') {
+                throw batchInputError('Connector between conditions must be AND or OR.');
+            }
+            parts.push(`${cond.connector} ${clause}`);
+        }
+    }
+
+    const filterSql = parts.length > 0 ? ` AND (${parts.join(' ')})` : '';
     return await withOracleDB(async (connection) => {
         const result = await connection.execute(
             `SELECT b.batchID AS "batchID",
                     i.ingredientName AS "ingredientName",
+                    i.category AS "category",
                     b.quantityAdded AS "quantityAdded",
                     b.remainingQuantity AS "remainingQuantity",
                     i.baseUnit AS "baseUnit",
@@ -97,9 +173,9 @@ async function fetchInventoryFromDb(email) {
              FROM IngredientBatch b
              JOIN Ingredient i ON i.ingredientName = b.ingredientName
              JOIN StorageLocation s ON s.storageID = b.storageID
-             WHERE s.email = :email
+             WHERE s.email = :email${filterSql}
              ORDER BY b.bestBeforeDate NULLS LAST, b.batchID`,
-            { email: email.trim() },
+            binds,
             { outFormat: oracledb.OUT_FORMAT_OBJECT }
         );
         return result.rows;
@@ -451,6 +527,7 @@ module.exports = {
     repeatWaste,
     commonReasons,
     fetchInventoryFromDb,
+    filterInventoryFromDb,
     testOracleConnection,
     fetchDemotableFromDb,
     initiateDemotable, 
