@@ -48,6 +48,8 @@ let recipesRequest = 0;
 async function fetchAndDisplayRecipes() {
     const request = ++recipesRequest;
     const ingredient = document.getElementById('recipeIngredient').value;
+    const fields = Array.from(document.querySelectorAll('input[name="recipeColumn"]:checked'), input => input.value);
+    const projected = fields.length !== 4;
     const table = document.getElementById('recipesTable');
     const body = document.getElementById('recipesBody');
     const status = document.getElementById('recipesStatus');
@@ -57,9 +59,18 @@ async function fetchAndDisplayRecipes() {
     table.setAttribute('aria-busy', 'true');
     status.textContent = 'Loading recipes…';
     body.replaceChildren();
+    table.querySelectorAll('th[data-column]').forEach(th => { th.hidden = !fields.includes(th.dataset.column); });
+    table.querySelectorAll('.recipeAction').forEach(th => { th.hidden = projected; });
 
     try {
-        const url = ingredient ? `/recipes/by-ingredient?ingredient=${encodeURIComponent(ingredient)}` : '/recipes';
+        if (fields.length === 0) {
+            status.textContent = 'Select at least one recipe column.';
+            return;
+        }
+        let url = ingredient ? `/recipes/by-ingredient?ingredient=${encodeURIComponent(ingredient)}` : '/recipes';
+        if (projected) {
+            url = `/recipes/projection?columns=${fields.join(',')}` + (ingredient ? `&ingredient=${encodeURIComponent(ingredient)}` : '');
+        }
         const response = await fetch(url);
         if (!response.ok) {
             throw new Error('Recipes request failed.');
@@ -70,8 +81,7 @@ async function fetchAndDisplayRecipes() {
         }
 
         if (request !== recipesRequest) return;
-        const fields = ['recipeID', 'title', 'baseServings', 'preparationMinutes'];
-        if (!ingredient) {
+        if (!ingredient && !projected) {
             const recipeSelect = document.getElementById('preparedRecipeId');
             const selectedRecipe = recipeSelect.value;
             recipeSelect.replaceChildren();
@@ -92,6 +102,7 @@ async function fetchAndDisplayRecipes() {
             for (const field of fields) {
                 row.insertCell().textContent = recipe[field] ?? '—';
             }
+            if (projected) continue;
             const button = document.createElement('button');
             button.type = 'button';
             button.textContent = 'View ingredients';
@@ -116,6 +127,7 @@ async function fetchAndDisplayRecipes() {
         status.textContent = payload.data.length === 0
             ? 'No recipes found.'
             : `${payload.data.length} ${payload.data.length === 1 ? 'recipe' : 'recipes'} loaded.`;
+        if (projected) status.textContent += ' Select all columns to use recipe actions.';
     } catch (error) {
         if (request !== recipesRequest) return;
         body.replaceChildren();
@@ -123,6 +135,7 @@ async function fetchAndDisplayRecipes() {
         console.error('Failed to load recipes:', error);
     } finally {
         if (request === recipesRequest) {
+            document.getElementById('recipeColumns').disabled = false;
             refresh.disabled = false;
             table.setAttribute('aria-busy', 'false');
         }
@@ -708,6 +721,7 @@ document.getElementById('reasonButton').addEventListener('click', () => {
 // Initializes the webpage functionalities.
 // Add or remove event listeners based on the desired functionalities.
 window.onload = function() {
+    document.querySelectorAll('input[name="recipeColumn"]').forEach(input => input.addEventListener('change', fetchAndDisplayRecipes));
     document.getElementById('recipeIngredient').addEventListener('change', fetchAndDisplayRecipes);
     document.getElementById('addSessionRecipe').addEventListener('submit', submitSessionRecipe);
     document.getElementById('refreshSessionRecipes').addEventListener('click', fetchAndDisplaySessionRecipes);

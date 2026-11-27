@@ -144,6 +144,21 @@ async function fetchRecipesByIngredientFromDb(ingredientName) {
     });
 }
 
+// Query: PROJECTION recipe columns
+async function fetchRecipeProjectionFromDb(columns, ingredientName) {
+    return withOracleDB(async (connection) => {
+        const result = await connection.execute(
+            `SELECT ${columns.map(column => `r.${column} AS "${column}"`).join(', ')}
+             FROM Recipe r
+             ${ingredientName ? 'JOIN Requires q ON q.recipeID = r.recipeID WHERE q.ingredientName = :ingredientName' : ''}
+             ORDER BY r.recipeID`,
+            ingredientName ? { ingredientName } : {},
+            { outFormat: oracledb.OUT_FORMAT_OBJECT }
+        );
+        return result.rows;
+    });
+}
+
 // Query: DELETE recipe
 async function deleteRecipeFromDb(recipeID) {
     return withOracleDB(async (connection) => {
@@ -396,6 +411,7 @@ module.exports = {
     fetchRecipesFromDb,
     fetchIngredientsFromDb,
     fetchRecipesByIngredientFromDb,
+    fetchRecipeProjectionFromDb,
     deleteRecipeFromDb,
     fetchRecipeIngredientsFromDb,
     fetchRecipeStepsFromDb,
