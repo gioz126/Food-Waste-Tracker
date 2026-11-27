@@ -188,6 +188,17 @@ async function fetchCookingSessionsFromDb() {
     });
 }
 
+async function createCookingSession(sessionID, cookedAt, email, notes) {
+    return withOracleDB(async (connection) => {
+        await connection.execute(
+            `INSERT INTO CookingSession (sessionID, cookedAt, email, notes)
+             VALUES (:sessionID, TO_TIMESTAMP(:cookedAt, 'YYYY-MM-DD"T"HH24:MI'), :email, :notes)`,
+            { sessionID, cookedAt, email, notes: notes || null },
+            { autoCommit: true }
+        );
+    });
+}
+
 async function fetchDemotableFromDb() {
     return await withOracleDB(async (connection) => {
         const result = await connection.execute('SELECT * FROM DEMOTABLE');
@@ -320,6 +331,7 @@ module.exports = {
     fetchRecipeStepsFromDb,
     fetchRecipeToolsFromDb,
     fetchCookingSessionsFromDb,
+    createCookingSession,
     testOracleConnection,
     fetchDemotableFromDb,
     initiateDemotable, 

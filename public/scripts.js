@@ -277,6 +277,42 @@ async function fetchAndDisplayCookingSessions() {
     }
 }
 
+async function submitCookingSession(event) {
+    event.preventDefault();
+    const form = document.getElementById('createCookingSession');
+    const save = document.getElementById('saveCookingSession');
+    const status = document.getElementById('createCookingSessionStatus');
+    if (save.disabled || !form.reportValidity()) return;
+
+    save.disabled = true;
+    status.textContent = 'Saving cooking session…';
+    try {
+        const response = await fetch('/cooking-sessions', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                sessionID: Number(document.getElementById('sessionId').value),
+                cookedAt: document.getElementById('sessionCookedAt').value.replace(' ', 'T'),
+                email: document.getElementById('sessionEmail').value.trim(),
+                notes: document.getElementById('sessionNotes').value
+            })
+        });
+        const result = await response.json();
+        if (!response.ok) {
+            status.textContent = result.error || 'Unable to save cooking session. Please try again.';
+            return;
+        }
+        form.reset();
+        status.textContent = 'Cooking session saved successfully.';
+        await fetchAndDisplayCookingSessions();
+    } catch (error) {
+        status.textContent = 'Unable to confirm the save. Refresh cooking history before trying again.';
+        console.error('Failed to save cooking session:', error);
+    } finally {
+        save.disabled = false;
+    }
+}
+
 /*
  * These functions below are for various webpage functionalities. 
  * Each function serves to process data on the frontend:
@@ -491,6 +527,7 @@ document.getElementById('reasonButton').addEventListener('click', () => {
 // Initializes the webpage functionalities.
 // Add or remove event listeners based on the desired functionalities.
 window.onload = function() {
+    document.getElementById('createCookingSession').addEventListener('submit', submitCookingSession);
     fetchAndDisplayCookingSessions();
     document.getElementById('refreshCookingSessions').addEventListener('click', fetchAndDisplayCookingSessions);
     fetchAndDisplayRecipes();

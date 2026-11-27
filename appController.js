@@ -129,6 +129,40 @@ router.get('/cooking-sessions', async (req, res) => {
     }
 });
 
+router.post('/cooking-sessions', async (req, res) => {
+    const { sessionID, cookedAt, email, notes = '' } = req.body || {};
+    if (!Number.isSafeInteger(sessionID) || sessionID < 1) {
+        return res.status(400).json({ error: 'Session ID must be a positive whole number.' });
+    }
+    // Compare the parsed date to the input to reject dates such as February 30.
+    const date = typeof cookedAt === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(cookedAt)
+        ? new Date(`${cookedAt}:00Z`) : new Date(NaN);
+    if (Number.isNaN(date.getTime()) || cookedAt.startsWith('0000') ||
+        date.toISOString().slice(0, 16) !== cookedAt) {
+        return res.status(400).json({ error: 'Please enter a valid cooking date and time.' });
+    }
+    if (typeof email !== 'string' || email.trim() === '' || email.trim().length > 254) {
+        return res.status(400).json({ error: 'Please enter an existing user email (up to 254 characters).' });
+    }
+    if (typeof notes !== 'string' || notes.length > 4000) {
+        return res.status(400).json({ error: 'Notes must be text up to 4000 characters.' });
+    }
+
+    try {
+        await appService.createCookingSession(sessionID, cookedAt, email.trim(), notes);
+        res.status(201).json({ success: true });
+    } catch (error) {
+        if (error.errorNum === 1) {
+            return res.status(409).json({ error: 'That session ID already exists. Please choose another.' });
+        }
+        if (error.errorNum === 2291) {
+            return res.status(400).json({ error: 'That user email does not exist.' });
+        }
+        console.error('Failed to create cooking session:', error);
+        res.status(500).json({ error: 'Unable to save cooking session. Please try again.' });
+    }
+});
+
 router.get('/inventory', async (req, res) => {
     try {
         // Sample application user while developing the inventory page.
