@@ -11,12 +11,13 @@ How to run
      PORT=<port for the web app>
 2. Load the tables and sample data. In SQL*Plus, from the project folder:
      start database/setup.sql
-   The script does not drop tables yet, so run it on an empty schema.
+   The script drops the old tables first, so it can be run again. On an empty
+   schema the DROP lines report "table or view does not exist", which is fine.
 3. Install dependencies:
      npm install
 4. On your own computer, open a database tunnel and set up Instant Client
    using the scripts in scripts/mac or scripts/win.
 5. Start the app:
-     sh local-start.sh        (Mac, after the Instant Client setup)
+     node server.js        (Mac, after the Instant Client setup)
      local-start.cmd          (Windows, after the Instant Client setup)
 6. Open http://localhost:<PORT> in a browser.

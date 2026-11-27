@@ -24,7 +24,7 @@ TODO (finish once all features are in): Our project is a cooking inventory and f
 
 ## Schema changes
 
-TODO (check against the final setup.sql): As of this draft, the table definitions match Milestone 2. Sample data changed: 17 waste events were added and the remaining quantities of batches 1-5 were lowered to match. [List any table changes, such as new ON DELETE CASCADE rules, and why.]
+TODO (check against the final setup.sql): The recipeID foreign keys in Requires, Uses and Prepares now use ON DELETE CASCADE (RecipeStep already did), so deleting a recipe also removes its related rows instead of being blocked. Sample data changed: 17 waste events were added and the remaining quantities of batches 1-5 were lowered to match. [List any further table changes and why.]
 
 ## SQL queries
 

@@ -1,3 +1,21 @@
+-- Drop old tables so the script can be run again.
+-- On an empty schema these lines report "table or view does not exist", which is fine.
+DROP TABLE Consumes CASCADE CONSTRAINTS;
+DROP TABLE Prepares CASCADE CONSTRAINTS;
+DROP TABLE Uses CASCADE CONSTRAINTS;
+DROP TABLE Requires CASCADE CONSTRAINTS;
+DROP TABLE CookingSession CASCADE CONSTRAINTS;
+DROP TABLE CookingTool CASCADE CONSTRAINTS;
+DROP TABLE RecipeStep CASCADE CONSTRAINTS;
+DROP TABLE Recipe CASCADE CONSTRAINTS;
+DROP TABLE WasteEvent CASCADE CONSTRAINTS;
+DROP TABLE AmbientStorage CASCADE CONSTRAINTS;
+DROP TABLE ColdStorage CASCADE CONSTRAINTS;
+DROP TABLE IngredientBatch CASCADE CONSTRAINTS;
+DROP TABLE StorageLocation CASCADE CONSTRAINTS;
+DROP TABLE Ingredient CASCADE CONSTRAINTS;
+DROP TABLE "User" CASCADE CONSTRAINTS;
+
 -- 1. User
 CREATE TABLE "User" (
     email VARCHAR2(254) PRIMARY KEY,
@@ -121,7 +139,8 @@ CREATE TABLE Requires (
     quantityRequired DECIMAL(12,3),
     PRIMARY KEY (recipeID, ingredientName),
     FOREIGN KEY (recipeID)
-        REFERENCES Recipe(recipeID),
+        REFERENCES Recipe(recipeID)
+        ON DELETE CASCADE,
     FOREIGN KEY (ingredientName)
         REFERENCES Ingredient(ingredientName),
     CHECK (quantityRequired > 0)
@@ -133,7 +152,8 @@ CREATE TABLE Uses (
     toolID INTEGER,
     PRIMARY KEY (recipeID, toolID),
     FOREIGN KEY (recipeID)
-        REFERENCES Recipe(recipeID),
+        REFERENCES Recipe(recipeID)
+        ON DELETE CASCADE,
     FOREIGN KEY (toolID)
         REFERENCES CookingTool(toolID)
 );
@@ -147,7 +167,8 @@ CREATE TABLE Prepares (
     servingsPrepared INTEGER,
     PRIMARY KEY (recipeID, sessionID),
     FOREIGN KEY (recipeID)
-        REFERENCES Recipe(recipeID),
+        REFERENCES Recipe(recipeID)
+        ON DELETE CASCADE,
     FOREIGN KEY (sessionID)
         REFERENCES CookingSession(sessionID),
     CHECK (servingsPrepared > 0)
