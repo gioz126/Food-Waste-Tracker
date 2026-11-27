@@ -64,10 +64,54 @@ router.get('/count-demotable', async (req, res) => {
     }
 });
 
+const inventoryUserEmail = 'gio@example';
+
+function sendInventoryError(res, error) {
+    if (error.status === 400) {
+        return res.status(400).json({ error: error.message });
+    }
+    if (error.errorNum === 1) {
+        return res.status(409).json({ error: 'That batch ID already exists. Choose another ID.' });
+    }
+    if (error.errorNum === 2291) {
+        return res.status(400).json({ error: 'The ingredient or storage location does not exist.' });
+    }
+    if (error.errorNum >= 1800 && error.errorNum <= 1899) {
+        return res.status(400).json({ error: 'Please enter a valid best-before date.' });
+    }
+    console.error('Inventory operation failed:', error);
+    return res.status(500).json({ error: 'Unable to complete the inventory request. Please try again.' });
+}
+
+router.get('/ingredients', async (req, res) => {
+    try {
+        res.json({ data: await appService.fetchIngredients() });
+    } catch (error) {
+        sendInventoryError(res, error);
+    }
+});
+
+router.get('/storage-locations', async (req, res) => {
+    try {
+        res.json({ data: await appService.fetchStorageLocations(inventoryUserEmail) });
+    } catch (error) {
+        sendInventoryError(res, error);
+    }
+});
+
+router.post('/inventory', async (req, res) => {
+    try {
+        const batch = await appService.insertIngredientBatch(inventoryUserEmail, req.body);
+        res.status(201).json({ success: true, message: 'Batch added successfully.', data: batch });
+    } catch (error) {
+        sendInventoryError(res, error);
+    }
+});
+
 router.get('/inventory', async (req, res) => {
     try {
         // Sample application user while developing the inventory page.
-        const inventory = await appService.fetchInventoryFromDb('gio@example');
+        const inventory = await appService.fetchInventoryFromDb(inventoryUserEmail);
         res.json({ data: inventory });
     } catch (error) {
         console.error('Failed to fetch inventory:', error);

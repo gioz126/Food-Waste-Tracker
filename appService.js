@@ -102,6 +102,61 @@ async function fetchInventoryFromDb(email) {
     });
 }
 
+function batchInputError(message) {
+    const error = new Error(message);
+    error.status = 400;
+    return error;
+}
+
+async function fetchIngredients() {
+    return getRows(`SELECT ingredientName AS "ingredientName", category AS "category",
+                          baseUnit AS "baseUnit" FROM Ingredient ORDER BY ingredientName`);
+}
+
+async function fetchStorageLocations(email) {
+    return getRows(`SELECT storageID AS "storageID", locationName AS "locationName",
+                          description AS "description" FROM StorageLocation
+                   WHERE email = :email ORDER BY locationName, storageID`, { email });
+}
+
+async function insertIngredientBatch(email, input = {}) {
+    const { batchID, storageID, quantityAdded, ingredientName, bestBeforeDate = null } = input || {};
+    if (!Number.isSafeInteger(batchID) || batchID <= 0 ||
+        !Number.isSafeInteger(storageID) || storageID <= 0) {
+        throw batchInputError('Batch ID and storage ID must be positive whole numbers.');
+    }
+    if (typeof quantityAdded !== 'number' || !Number.isFinite(quantityAdded) ||
+        quantityAdded <= 0 || quantityAdded > 999999999.999 ||
+        Math.abs(quantityAdded * 1000 - Math.round(quantityAdded * 1000)) > 0.0001) {
+        throw batchInputError('Enter a positive quantity up to 999999999.999, with at most three decimal places.');
+    }
+    if (typeof ingredientName !== 'string' || !ingredientName.trim() || ingredientName.length > 100) {
+        throw batchInputError('Please choose an ingredient.');
+    }
+    // Oracle checks whether this date exists (for example, rejecting February 30).
+    if (bestBeforeDate !== null && bestBeforeDate !== '' &&
+        (typeof bestBeforeDate !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(bestBeforeDate))) {
+        throw batchInputError('Best-before date must use YYYY-MM-DD.');
+    }
+
+    return withOracleDB(async (connection) => {
+        const storage = await connection.execute(
+            'SELECT storageID FROM StorageLocation WHERE storageID = :storageID AND email = :email',
+            { storageID, email });
+        if (storage.rows.length === 0) {
+            throw batchInputError('Choose an existing storage location belonging to the current user.');
+        }
+        await connection.execute(
+            `INSERT INTO IngredientBatch
+                (batchID, quantityAdded, bestBeforeDate, remainingQuantity, ingredientName, storageID)
+             VALUES (:batchID, :quantityAdded, TO_DATE(:bestBeforeDate, 'FXYYYY-MM-DD'),
+                     :quantityAdded, :ingredientName, :storageID)`,
+            { batchID, quantityAdded, bestBeforeDate, ingredientName: ingredientName.trim(), storageID },
+            { autoCommit: true });
+        return { batchID };
+    });
+}
+
 async function fetchDemotableFromDb() {
     return await withOracleDB(async (connection) => {
         const result = await connection.execute('SELECT * FROM DEMOTABLE');
@@ -225,6 +280,9 @@ async function commonReasons() {
 }
 
 module.exports = {
+    fetchIngredients,
+    fetchStorageLocations,
+    insertIngredientBatch,
     wasteByCategory,
     repeatWaste,
     commonReasons,
