@@ -45,6 +45,25 @@
         </div>
     </section>
 
+    <section aria-labelledby="recipesHeading">
+        <h2 id="recipesHeading">Recipes</h2>
+        <button id="refreshRecipes" type="button">Refresh recipes</button>
+        <p id="recipesStatus" role="status" aria-live="polite"></p>
+        <div style="overflow-x: auto;">
+            <table id="recipesTable" border="1" aria-describedby="recipesStatus">
+                <thead>
+                    <tr>
+                        <th scope="col">Recipe ID</th>
+                        <th scope="col">Title</th>
+                        <th scope="col">Base servings</th>
+                        <th scope="col">Preparation time (minutes)</th>
+                    </tr>
+                </thead>
+                <tbody id="recipesBody"></tbody>
+            </table>
+        </div>
+    </section>
+
     <!-- Show 'Demotable'. 
         Data will be fetched and inserted here dynamically using JavaScript. -->
     <h2>Show Demotable</h2>
