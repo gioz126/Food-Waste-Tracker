@@ -74,6 +74,30 @@ router.get('/recipes', async (req, res) => {
     }
 });
 
+router.get('/ingredients', async (req, res) => {
+    try {
+        const ingredients = await appService.fetchIngredientsFromDb();
+        res.json({ data: ingredients });
+    } catch (error) {
+        console.error('Failed to fetch ingredients:', error);
+        res.status(500).json({ error: 'Unable to load ingredients.' });
+    }
+});
+
+router.get('/recipes/by-ingredient', async (req, res) => {
+    const ingredientName = req.query.ingredient;
+    if (typeof ingredientName !== 'string' || ingredientName.trim() === '' || ingredientName.length > 100) {
+        return res.status(400).json({ error: 'Please select an ingredient (up to 100 characters).' });
+    }
+    try {
+        const recipes = await appService.fetchRecipesByIngredientFromDb(ingredientName);
+        res.json({ data: recipes });
+    } catch (error) {
+        console.error('Failed to fetch recipes by ingredient:', error);
+        res.status(500).json({ error: 'Unable to search recipes by ingredient.' });
+    }
+});
+
 router.delete('/recipes/:recipeID', async (req, res) => {
     const recipeID = Number(req.params.recipeID);
     if (!/^-?\d+$/.test(req.params.recipeID) || !Number.isSafeInteger(recipeID)) {

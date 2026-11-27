@@ -47,6 +47,11 @@
     <br><hr><br> <!-- ========================================================================= -->
     <section aria-labelledby="recipesHeading">
         <h2 id="recipesHeading">Recipes</h2>
+        <label for="recipeIngredient">Ingredient</label>
+        <select id="recipeIngredient" disabled>
+            <option value="">All recipes</option>
+        </select>
+        <p id="ingredientOptionsStatus" role="status"></p>
         <button id="refreshRecipes" type="button">Refresh recipes</button>
         <p id="recipesStatus" role="status" aria-live="polite"></p>
         <p id="recipeDeleteStatus" role="status" aria-live="polite"></p>

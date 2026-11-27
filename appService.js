@@ -116,6 +116,34 @@ async function fetchRecipesFromDb() {
     });
 }
 
+async function fetchIngredientsFromDb() {
+    return withOracleDB(async (connection) => {
+        const result = await connection.execute(
+            'SELECT ingredientName AS "ingredientName" FROM Ingredient ORDER BY ingredientName',
+            [],
+            { outFormat: oracledb.OUT_FORMAT_OBJECT }
+        );
+        return result.rows;
+    });
+}
+
+// Query: JOIN recipes by ingredient
+async function fetchRecipesByIngredientFromDb(ingredientName) {
+    return withOracleDB(async (connection) => {
+        const result = await connection.execute(
+            `SELECT r.recipeID AS "recipeID", r.title AS "title",
+                    r.baseServings AS "baseServings", r.preparationMinutes AS "preparationMinutes"
+             FROM Recipe r
+             JOIN Requires q ON q.recipeID = r.recipeID
+             WHERE q.ingredientName = :ingredientName
+             ORDER BY r.recipeID`,
+            { ingredientName },
+            { outFormat: oracledb.OUT_FORMAT_OBJECT }
+        );
+        return result.rows;
+    });
+}
+
 // Query: DELETE recipe
 async function deleteRecipeFromDb(recipeID) {
     return withOracleDB(async (connection) => {
@@ -366,6 +394,8 @@ module.exports = {
     commonReasons,
     fetchInventoryFromDb,
     fetchRecipesFromDb,
+    fetchIngredientsFromDb,
+    fetchRecipesByIngredientFromDb,
     deleteRecipeFromDb,
     fetchRecipeIngredientsFromDb,
     fetchRecipeStepsFromDb,

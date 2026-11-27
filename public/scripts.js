@@ -42,8 +42,12 @@ async function fetchAndDisplayInventory() {
     }
 }
 
+let recipesRequest = 0;
+
 // Load recipes from the backend and display one recipe per row.
 async function fetchAndDisplayRecipes() {
+    const request = ++recipesRequest;
+    const ingredient = document.getElementById('recipeIngredient').value;
     const table = document.getElementById('recipesTable');
     const body = document.getElementById('recipesBody');
     const status = document.getElementById('recipesStatus');
@@ -55,7 +59,8 @@ async function fetchAndDisplayRecipes() {
     body.replaceChildren();
 
     try {
-        const response = await fetch('/recipes');
+        const url = ingredient ? `/recipes/by-ingredient?ingredient=${encodeURIComponent(ingredient)}` : '/recipes';
+        const response = await fetch(url);
         if (!response.ok) {
             throw new Error('Recipes request failed.');
         }
@@ -64,21 +69,24 @@ async function fetchAndDisplayRecipes() {
             throw new Error('Invalid recipes response.');
         }
 
+        if (request !== recipesRequest) return;
         const fields = ['recipeID', 'title', 'baseServings', 'preparationMinutes'];
-        const recipeSelect = document.getElementById('preparedRecipeId');
-        const selectedRecipe = recipeSelect.value;
-        recipeSelect.replaceChildren();
-        const placeholder = document.createElement('option');
-        placeholder.value = '';
-        placeholder.textContent = 'Select a recipe';
-        recipeSelect.appendChild(placeholder);
-        for (const recipe of payload.data) {
-            const option = document.createElement('option');
-            option.value = String(recipe.recipeID);
-            option.textContent = `${recipe.recipeID}: ${recipe.title ?? 'Untitled recipe'}`;
-            recipeSelect.appendChild(option);
+        if (!ingredient) {
+            const recipeSelect = document.getElementById('preparedRecipeId');
+            const selectedRecipe = recipeSelect.value;
+            recipeSelect.replaceChildren();
+            const placeholder = document.createElement('option');
+            placeholder.value = '';
+            placeholder.textContent = 'Select a recipe';
+            recipeSelect.appendChild(placeholder);
+            for (const recipe of payload.data) {
+                const option = document.createElement('option');
+                option.value = String(recipe.recipeID);
+                option.textContent = `${recipe.recipeID}: ${recipe.title ?? 'Untitled recipe'}`;
+                recipeSelect.appendChild(option);
+            }
+            recipeSelect.value = selectedRecipe;
         }
-        recipeSelect.value = selectedRecipe;
         for (const recipe of payload.data) {
             const row = body.insertRow();
             for (const field of fields) {
@@ -109,12 +117,36 @@ async function fetchAndDisplayRecipes() {
             ? 'No recipes found.'
             : `${payload.data.length} ${payload.data.length === 1 ? 'recipe' : 'recipes'} loaded.`;
     } catch (error) {
+        if (request !== recipesRequest) return;
         body.replaceChildren();
         status.textContent = 'Unable to load recipes. Please try Refresh recipes again.';
         console.error('Failed to load recipes:', error);
     } finally {
-        refresh.disabled = false;
-        table.setAttribute('aria-busy', 'false');
+        if (request === recipesRequest) {
+            refresh.disabled = false;
+            table.setAttribute('aria-busy', 'false');
+        }
+    }
+}
+
+async function loadRecipeIngredientOptions() {
+    const select = document.getElementById('recipeIngredient');
+    const status = document.getElementById('ingredientOptionsStatus');
+    select.disabled = true;
+    try {
+        const response = await fetch('/ingredients');
+        if (!response.ok) throw new Error('Unable to load ingredients.');
+        const result = await response.json();
+        if (!Array.isArray(result.data)) throw new Error('Invalid ingredients response.');
+        select.replaceChildren();
+        select.add(new Option('All recipes', ''));
+        for (const ingredient of result.data) {
+            select.add(new Option(ingredient.ingredientName, ingredient.ingredientName));
+        }
+        select.disabled = false;
+        status.textContent = '';
+    } catch (error) {
+        status.textContent = 'Unable to load ingredients. Refresh recipes to try again.';
     }
 }
 
@@ -149,6 +181,7 @@ async function deleteRecipe(recipe, button) {
             document.getElementById(`recipe${name}Status`).textContent = `Select View ${name.toLowerCase()} for a recipe.`;
         }
         status.textContent = `Recipe ${recipe.recipeID} deleted successfully.`;
+        document.getElementById('recipeIngredient').value = '';
         await fetchAndDisplayRecipes();
         if (selectedCookingSessionID !== null) await fetchAndDisplaySessionRecipes();
     } catch (error) {
@@ -675,13 +708,18 @@ document.getElementById('reasonButton').addEventListener('click', () => {
 // Initializes the webpage functionalities.
 // Add or remove event listeners based on the desired functionalities.
 window.onload = function() {
+    document.getElementById('recipeIngredient').addEventListener('change', fetchAndDisplayRecipes);
     document.getElementById('addSessionRecipe').addEventListener('submit', submitSessionRecipe);
     document.getElementById('refreshSessionRecipes').addEventListener('click', fetchAndDisplaySessionRecipes);
     document.getElementById('createCookingSession').addEventListener('submit', submitCookingSession);
     fetchAndDisplayCookingSessions();
     document.getElementById('refreshCookingSessions').addEventListener('click', fetchAndDisplayCookingSessions);
-    fetchAndDisplayRecipes();
-    document.getElementById('refreshRecipes').addEventListener('click', fetchAndDisplayRecipes);
+    fetchAndDisplayRecipes().then(loadRecipeIngredientOptions);
+    document.getElementById('refreshRecipes').addEventListener('click', () => {
+        document.getElementById('recipeIngredient').value = '';
+        loadRecipeIngredientOptions();
+        fetchAndDisplayRecipes();
+    });
     fetchAndDisplayInventory();
     document.getElementById('refreshInventory').addEventListener('click', fetchAndDisplayInventory);
     checkDbConnection();
