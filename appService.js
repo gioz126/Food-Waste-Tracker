@@ -169,6 +169,25 @@ async function fetchRecipeToolsFromDb(recipeID) {
     });
 }
 
+async function fetchCookingSessionsFromDb() {
+    return withOracleDB(async (connection) => {
+        const result = await connection.execute(
+            `SELECT sessionID AS "sessionID",
+                    TO_CHAR(cookedAt, 'YYYY-MM-DD HH24:MI:SS') AS "cookedAt",
+                    email AS "email", notes AS "notes"
+             FROM CookingSession
+             ORDER BY cookedAt DESC NULLS LAST, sessionID DESC`,
+            [],
+            {
+                outFormat: oracledb.OUT_FORMAT_OBJECT,
+                // Read the CLOB as text before the database connection closes.
+                fetchInfo: { notes: { type: oracledb.STRING } }
+            }
+        );
+        return result.rows;
+    });
+}
+
 async function fetchDemotableFromDb() {
     return await withOracleDB(async (connection) => {
         const result = await connection.execute('SELECT * FROM DEMOTABLE');
@@ -300,6 +319,7 @@ module.exports = {
     fetchRecipeIngredientsFromDb,
     fetchRecipeStepsFromDb,
     fetchRecipeToolsFromDb,
+    fetchCookingSessionsFromDb,
     testOracleConnection,
     fetchDemotableFromDb,
     initiateDemotable, 

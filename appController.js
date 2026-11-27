@@ -119,6 +119,16 @@ router.get('/recipes/:recipeID/tools', async (req, res) => {
     }
 });
 
+router.get('/cooking-sessions', async (req, res) => {
+    try {
+        const sessions = await appService.fetchCookingSessionsFromDb();
+        res.json({ data: sessions });
+    } catch (error) {
+        console.error('Failed to fetch cooking sessions:', error);
+        res.status(500).json({ error: 'Unable to load cooking sessions.' });
+    }
+});
+
 router.get('/inventory', async (req, res) => {
     try {
         // Sample application user while developing the inventory page.

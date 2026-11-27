@@ -237,6 +237,46 @@ async function fetchAndDisplayRecipeTools(recipe) {
     }
 }
 
+async function fetchAndDisplayCookingSessions() {
+    const table = document.getElementById('cookingSessionsTable');
+    const body = document.getElementById('cookingSessionsBody');
+    const status = document.getElementById('cookingSessionsStatus');
+    const refresh = document.getElementById('refreshCookingSessions');
+
+    refresh.disabled = true;
+    table.setAttribute('aria-busy', 'true');
+    status.textContent = 'Loading cooking sessions…';
+    body.replaceChildren();
+
+    try {
+        const response = await fetch('/cooking-sessions');
+        if (!response.ok) {
+            throw new Error('Cooking sessions request failed.');
+        }
+        const payload = await response.json();
+        if (!Array.isArray(payload.data)) {
+            throw new Error('Invalid cooking sessions response.');
+        }
+
+        for (const session of payload.data) {
+            const row = body.insertRow();
+            for (const field of ['sessionID', 'cookedAt', 'email', 'notes']) {
+                row.insertCell().textContent = session[field] ?? '—';
+            }
+        }
+        status.textContent = payload.data.length === 0
+            ? 'No cooking sessions found.'
+            : `${payload.data.length} cooking ${payload.data.length === 1 ? 'session' : 'sessions'} loaded.`;
+    } catch (error) {
+        body.replaceChildren();
+        status.textContent = 'Unable to load cooking sessions. Please try Refresh cooking sessions again.';
+        console.error('Failed to load cooking sessions:', error);
+    } finally {
+        refresh.disabled = false;
+        table.setAttribute('aria-busy', 'false');
+    }
+}
+
 /*
  * These functions below are for various webpage functionalities. 
  * Each function serves to process data on the frontend:
@@ -451,6 +491,8 @@ document.getElementById('reasonButton').addEventListener('click', () => {
 // Initializes the webpage functionalities.
 // Add or remove event listeners based on the desired functionalities.
 window.onload = function() {
+    fetchAndDisplayCookingSessions();
+    document.getElementById('refreshCookingSessions').addEventListener('click', fetchAndDisplayCookingSessions);
     fetchAndDisplayRecipes();
     document.getElementById('refreshRecipes').addEventListener('click', fetchAndDisplayRecipes);
     fetchAndDisplayInventory();

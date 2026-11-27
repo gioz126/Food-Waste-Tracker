@@ -112,6 +112,25 @@
         </div>
     </section>
 
+    <section aria-labelledby="cookingSessionsHeading">
+        <h2 id="cookingSessionsHeading">Cooking sessions</h2>
+        <button id="refreshCookingSessions" type="button">Refresh cooking sessions</button>
+        <p id="cookingSessionsStatus" role="status" aria-live="polite"></p>
+        <div style="overflow-x: auto;">
+            <table id="cookingSessionsTable" border="1" aria-describedby="cookingSessionsStatus">
+                <thead>
+                    <tr>
+                        <th scope="col">Session ID</th>
+                        <th scope="col">Cooked at</th>
+                        <th scope="col">User email</th>
+                        <th scope="col">Notes</th>
+                    </tr>
+                </thead>
+                <tbody id="cookingSessionsBody"></tbody>
+            </table>
+        </div>
+    </section>
+
     <!-- Waste & Analytics (Jefferson) -->
     <section aria-labelledby="wasteHeading">
         <h2 id="wasteHeading">Waste reports</h2>
