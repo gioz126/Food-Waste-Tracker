@@ -45,6 +45,30 @@
         </div>
     </section>
     <br><hr><br> <!-- ========================================================================= -->
+    <section aria-labelledby="addBatchHeading">
+        <h2 id="addBatchHeading">Add ingredient batch</h2>
+        <p>Choose a new batch number. Quantity uses the unit shown beside the ingredient.</p>
+        <button id="reloadBatchOptions" type="button">Reload choices</button>
+        <p id="batchOptionsStatus" role="status"></p>
+        <form id="addBatchForm">
+            <fieldset id="batchFields" disabled>
+                <legend>New batch details</legend>
+                <p><label for="batchId">Batch number</label>
+                    <input id="batchId" type="number" min="1" max="9007199254740991" step="1" required></p>
+                <p><label for="batchIngredient">Ingredient</label>
+                    <select id="batchIngredient" required></select></p>
+                <p><label for="batchStorage">Storage location</label>
+                    <select id="batchStorage" required></select></p>
+                <p><label for="batchQuantity">Quantity</label>
+                    <input id="batchQuantity" type="number" min="0.001" max="999999999.999" step="0.001" required></p>
+                <p><label for="batchBestBefore">Best-before date (optional)</label>
+                    <input id="batchBestBefore" type="date" min="0001-01-01" max="9999-12-31"></p>
+                <button type="submit">Add batch</button>
+            </fieldset>
+        </form>
+        <p id="addBatchStatus" role="status" aria-live="polite"></p>
+    </section>
+    <br><hr><br>
     <!-- Waste & Analytics (Jefferson) -->
     <section aria-labelledby="wasteHeading">
         <h2 id="wasteHeading">Waste reports</h2>

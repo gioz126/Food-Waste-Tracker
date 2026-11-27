@@ -1,3 +1,79 @@
+async function loadBatchOptions() {
+    const fields = document.getElementById('batchFields');
+    const reload = document.getElementById('reloadBatchOptions');
+    const status = document.getElementById('batchOptionsStatus');
+    fields.disabled = true;
+    reload.disabled = true;
+    status.textContent = 'Loading choices…';
+    try {
+        const [ingredientResponse, storageResponse] = await Promise.all([
+            fetch('/ingredients'), fetch('/storage-locations')
+        ]);
+        if (!ingredientResponse.ok || !storageResponse.ok) throw new Error('Unable to load choices.');
+        const ingredients = (await ingredientResponse.json()).data;
+        const locations = (await storageResponse.json()).data;
+        const ingredientSelect = document.getElementById('batchIngredient');
+        const storageSelect = document.getElementById('batchStorage');
+        ingredientSelect.replaceChildren(new Option('Choose an ingredient', ''));
+        storageSelect.replaceChildren(new Option('Choose a location', ''));
+        for (const item of ingredients) {
+            ingredientSelect.add(new Option(`${item.ingredientName} (${item.baseUnit || 'unit unspecified'})`, item.ingredientName));
+        }
+        for (const location of locations) {
+            storageSelect.add(new Option(location.locationName, location.storageID));
+        }
+        if (!ingredients.length || !locations.length) {
+            status.textContent = 'An ingredient and a storage location are needed before adding a batch.';
+        } else {
+            fields.disabled = false;
+            status.textContent = '';
+        }
+    } catch (error) {
+        status.textContent = 'Unable to load ingredients or storage locations. Click Reload choices to try again.';
+    } finally {
+        reload.disabled = false;
+    }
+}
+
+async function addBatch(event) {
+    event.preventDefault();
+    const form = document.getElementById('addBatchForm');
+    const fields = document.getElementById('batchFields');
+    if (fields.disabled || !form.reportValidity()) return;
+    const status = document.getElementById('addBatchStatus');
+    const reload = document.getElementById('reloadBatchOptions');
+    const batch = {
+        batchID: Number(document.getElementById('batchId').value),
+        ingredientName: document.getElementById('batchIngredient').value,
+        storageID: Number(document.getElementById('batchStorage').value),
+        quantityAdded: Number(document.getElementById('batchQuantity').value),
+        bestBeforeDate: document.getElementById('batchBestBefore').value || null
+    };
+    fields.disabled = true;
+    reload.disabled = true;
+    status.textContent = 'Saving batch…';
+    try {
+        const response = await fetch('/inventory', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(batch)
+        });
+        const result = await response.json();
+        if (!response.ok) {
+            status.textContent = result.error || 'Unable to add the batch.';
+            return;
+        }
+        status.textContent = `Batch ${batch.batchID} added successfully.`;
+        form.reset();
+        await fetchAndDisplayInventory();
+    } catch (error) {
+        status.textContent = 'Could not confirm the save. Refresh inventory before retrying.';
+    } finally {
+        fields.disabled = false;
+        reload.disabled = false;
+    }
+}
+
 // Load inventory from the backend and render object rows returned by Oracle.
 async function fetchAndDisplayInventory() {
     const table = document.getElementById('inventoryTable');
@@ -256,6 +332,9 @@ document.getElementById('reasonButton').addEventListener('click', () => {
 // Initializes the webpage functionalities.
 // Add or remove event listeners based on the desired functionalities.
 window.onload = function() {
+    loadBatchOptions();
+    document.getElementById('addBatchForm').addEventListener('submit', addBatch);
+    document.getElementById('reloadBatchOptions').addEventListener('click', loadBatchOptions);
     fetchAndDisplayInventory();
     document.getElementById('refreshInventory').addEventListener('click', fetchAndDisplayInventory);
     checkDbConnection();
