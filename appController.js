@@ -357,7 +357,7 @@ async function sendReport(res, getData) {
 }
 
 router.get('/waste/categories', async (req, res) => {
-    await sendReport(res, appService.wasteByCategory);
+    await sendReport(res, () => appService.wasteByCategory(currentUserEmail));
 });
 
 router.get('/waste/repeats', async (req, res) => {
@@ -367,11 +367,11 @@ router.get('/waste/repeats', async (req, res) => {
         return res.status(400).json({ error: 'Please enter a whole number from 1 to 1000.' });
     }
 
-    await sendReport(res, () => appService.repeatWaste(min));
+    await sendReport(res, () => appService.repeatWaste(currentUserEmail, min));
 });
 
 router.get('/waste/reasons', async (req, res) => {
-    await sendReport(res, appService.commonReasons);
+    await sendReport(res, () => appService.commonReasons(currentUserEmail));
 });
 
 

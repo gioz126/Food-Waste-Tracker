@@ -710,7 +710,7 @@ async function getRows(sql, binds = {}) {
 }
 
 // Query 7: aggregation with GROUP BY
-async function wasteByCategory() {
+async function wasteByCategory(email) {
     return getRows(
         `SELECT i.category AS "category",
                 i.baseUnit AS "unit",
@@ -718,40 +718,50 @@ async function wasteByCategory() {
                 SUM(w.quantityDiscarded) AS "total"
          FROM WasteEvent w
          JOIN IngredientBatch b ON b.batchID = w.batchID
+         JOIN StorageLocation s ON s.storageID = b.storageID
          JOIN Ingredient i ON i.ingredientName = b.ingredientName
+         WHERE s.email = :email
          GROUP BY i.category, i.baseUnit
-         ORDER BY SUM(w.quantityDiscarded) DESC, i.category`
+         ORDER BY SUM(w.quantityDiscarded) DESC, i.category`,
+        { email }
     );
 }
 
 // Query 8: aggregation with HAVING
-async function repeatWaste(min) {
+async function repeatWaste(email, min) {
     return getRows(
         `SELECT b.ingredientName AS "name",
                 COUNT(*) AS "times",
                 TO_CHAR(MAX(w.discardedDate), 'YYYY-MM-DD') AS "lastDate"
          FROM WasteEvent w
          JOIN IngredientBatch b ON b.batchID = w.batchID
+         JOIN StorageLocation s ON s.storageID = b.storageID
+         WHERE s.email = :email
          GROUP BY b.ingredientName
          HAVING COUNT(*) >= :minTimes
          ORDER BY COUNT(*) DESC, b.ingredientName`,
-        { minTimes: min }
+        { email, minTimes: min }
     );
 }
 
 // Query 9: nested aggregation with GROUP BY
-async function commonReasons() {
+async function commonReasons(email) {
     return getRows(
-        `SELECT reason AS "reason",
+        `SELECT w.reason AS "reason",
                 COUNT(*) AS "times"
-         FROM WasteEvent
-         WHERE reason IS NOT NULL
-         GROUP BY reason
+         FROM WasteEvent w
+         JOIN IngredientBatch b ON b.batchID = w.batchID
+         JOIN StorageLocation s ON s.storageID = b.storageID
+         WHERE s.email = :email AND w.reason IS NOT NULL
+         GROUP BY w.reason
          HAVING COUNT(*) > (SELECT AVG(COUNT(*))
-                            FROM WasteEvent
-                            WHERE reason IS NOT NULL
-                            GROUP BY reason)
-         ORDER BY COUNT(*) DESC, reason`
+                            FROM WasteEvent w2
+                            JOIN IngredientBatch b2 ON b2.batchID = w2.batchID
+                            JOIN StorageLocation s2 ON s2.storageID = b2.storageID
+                            WHERE s2.email = :email AND w2.reason IS NOT NULL
+                            GROUP BY w2.reason)
+         ORDER BY COUNT(*) DESC, w.reason`,
+        { email }
     );
 }
 
