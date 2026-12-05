@@ -90,7 +90,7 @@ const FILTER_FIELDS = {
 };
 
 const TEXT_OPERATORS = ['=', '<>'];
-const RANGE_OPERATORS = ['=', '!=', '<', '<=', '>', '>='];
+const RANGE_OPERATORS = ['=', '<>', '<', '<=', '>', '>='];
 
 // Query 4: selection
 async function filterInventoryFromDb(email, conditions = []) {
