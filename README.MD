@@ -35,4 +35,25 @@ The goal is to reduce food waste by helping users manage their inventory and mak
 
 University of British Columbia, Winter Term 1 (2026)
 
-**Status:** In Development
+## How to Run
+1. **Create a file named .env in the project folder with these lines:**
+- ORACLE_USER=`ora_<your CWL>`
+- ORACLE_PASS=`<your database password>`
+- ORACLE_HOST=`<database host>`
+- ORACLE_PORT=`<database port>`
+- ORACLE_DBNAME=`<database name>`
+- PORT=`<port for the web app>`
+
+2. **Load the tables and sample data. In SQL*Plus, from the project folder:**
+- `@<your root path to the setup.sql inside the remote server>`
+- The script drops the old tables first, so it can be run again. 
+
+3. **Install dependencies:**
+- `npm install` inside the project folder terminal.
+
+4. **On your own computer's terminal, connect the terminal to the remote server.**
+
+5. **Start the app:**
+- Open a new terminal, and type `node server.js`, leaving the terminal that connects to the remote server opened.
+
+6. Open `http://localhost:<PORT>` in a browser.
